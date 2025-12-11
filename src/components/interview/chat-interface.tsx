@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { useInterviewStore } from "@/lib/store/interview-store";
 import { processInterviewMessage } from "@/lib/actions/interview";
 import { Button } from "@/components/ui/button";
@@ -8,10 +8,11 @@ import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Card } from "@/components/ui/card";
 import { Paperclip, Send } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
+import { useMounted, generateId } from "@/lib/hooks/use-mounted";
 
 export function ChatInterface() {
   const [input, setInput] = useState("");
+  const mounted = useMounted();
   const messages = useInterviewStore((state) => state.messages);
   const manifest = useInterviewStore((state) => state.manifest);
   const addMessage = useInterviewStore((state) => state.addMessage);
@@ -27,7 +28,7 @@ export function ChatInterface() {
     
     // Add user message
     addMessage({
-      id: `user-${Date.now()}`,
+      id: generateId("user"),
       role: "user",
       content: userMessage,
     });
@@ -46,7 +47,7 @@ export function ChatInterface() {
 
       // Add assistant response
       addMessage({
-        id: `assistant-${Date.now()}`,
+        id: generateId("assistant"),
         role: "assistant",
         content: result.response,
       });
@@ -56,7 +57,7 @@ export function ChatInterface() {
     } catch (error) {
       console.error("Error processing message:", error);
       addMessage({
-        id: `assistant-${Date.now()}`,
+        id: generateId("assistant"),
         role: "assistant",
         content: "I encountered an issue. Could you try rephrasing that?",
       });
@@ -69,60 +70,58 @@ export function ChatInterface() {
     console.log("JD Upload clicked");
   };
 
+  // Don't render messages until mounted to avoid hydration mismatch
+  if (!mounted) {
+    return (
+      <div className="h-full flex flex-col bg-zinc-950">
+        <div className="flex-1 flex items-center justify-center">
+          <div className="w-2 h-2 bg-zinc-400 rounded-full animate-pulse" />
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="h-full flex flex-col bg-zinc-950">
       {/* Messages Area */}
       <ScrollArea className="flex-1 px-6 py-4">
         <div className="space-y-4">
-          <AnimatePresence>
-            {messages.length === 0 && (
-              <motion.div
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="text-center py-12"
-              >
-                <p className="text-zinc-400 text-sm">
-                  Start by describing what you want your AI agent to do.
-                </p>
-              </motion.div>
-            )}
-            {messages.map((message) => (
-              <motion.div
-                key={message.id}
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0 }}
-                className={`flex ${
-                  message.role === "user" ? "justify-end" : "justify-start"
+          {messages.length === 0 && (
+            <div className="text-center py-12">
+              <p className="text-zinc-400 text-sm">
+                Start by describing what you want your AI agent to do.
+              </p>
+            </div>
+          )}
+          {messages.map((message) => (
+            <div
+              key={message.id}
+              className={`flex ${
+                message.role === "user" ? "justify-end" : "justify-start"
+              }`}
+            >
+              <Card
+                className={`max-w-[80%] px-4 py-3 ${
+                  message.role === "user"
+                    ? "bg-zinc-800 text-zinc-100"
+                    : "bg-zinc-900 border-zinc-700 text-zinc-100 border-2"
                 }`}
               >
-                <Card
-                  className={`max-w-[80%] px-4 py-3 ${
-                    message.role === "user"
-                      ? "bg-zinc-800 text-zinc-100"
-                      : "bg-zinc-900 border-zinc-700 text-zinc-100 border-2"
-                  }`}
-                >
-                  <p className="text-sm leading-relaxed">{message.content}</p>
-                </Card>
-              </motion.div>
-            ))}
-          </AnimatePresence>
+                <p className="text-sm leading-relaxed">{message.content}</p>
+              </Card>
+            </div>
+          ))}
 
           {/* Thinking indicator */}
           {currentPhase === "ANALYZING" && (
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              className="flex justify-start"
-            >
+            <div className="flex justify-start">
               <Card className="bg-zinc-900 border-zinc-700 border-2 px-4 py-3">
                 <div className="flex items-center gap-2">
                   <div className="w-2 h-2 bg-zinc-400 rounded-full animate-pulse" />
                   <span className="text-sm text-zinc-400">Thinking...</span>
                 </div>
               </Card>
-            </motion.div>
+            </div>
           )}
         </div>
       </ScrollArea>

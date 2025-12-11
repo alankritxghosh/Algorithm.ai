@@ -154,41 +154,46 @@ export const useConversationStore = create<ConversationStore>()(
     }),
     {
       name: "conversation-storage",
-      // Custom serialization for Date objects
-      serialize: (state) => {
-        return JSON.stringify({
-          ...state,
-          state: {
-            ...state.state,
-            conversations: state.state.conversations.map((c) => ({
-              ...c,
-              createdAt: c.createdAt.toISOString(),
-              updatedAt: c.updatedAt.toISOString(),
-              messages: c.messages.map((m) => ({
-                ...m,
-                timestamp: m.timestamp.toISOString(),
+      storage: {
+        getItem: (name) => {
+          const str = localStorage.getItem(name);
+          if (!str) return null;
+          const parsed = JSON.parse(str);
+          return {
+            ...parsed,
+            state: {
+              ...parsed.state,
+              conversations: (parsed.state.conversations || []).map((c: any) => ({
+                ...c,
+                createdAt: new Date(c.createdAt),
+                updatedAt: new Date(c.updatedAt),
+                messages: (c.messages || []).map((m: any) => ({
+                  ...m,
+                  timestamp: new Date(m.timestamp),
+                })),
               })),
-            })),
-          },
-        });
-      },
-      deserialize: (str) => {
-        const parsed = JSON.parse(str);
-        return {
-          ...parsed,
-          state: {
-            ...parsed.state,
-            conversations: parsed.state.conversations.map((c: any) => ({
-              ...c,
-              createdAt: new Date(c.createdAt),
-              updatedAt: new Date(c.updatedAt),
-              messages: c.messages.map((m: any) => ({
-                ...m,
-                timestamp: new Date(m.timestamp),
+            },
+          };
+        },
+        setItem: (name, value) => {
+          const serialized = {
+            ...value,
+            state: {
+              ...value.state,
+              conversations: value.state.conversations.map((c: Conversation) => ({
+                ...c,
+                createdAt: c.createdAt.toISOString(),
+                updatedAt: c.updatedAt.toISOString(),
+                messages: c.messages.map((m) => ({
+                  ...m,
+                  timestamp: m.timestamp.toISOString(),
+                })),
               })),
-            })),
-          },
-        };
+            },
+          };
+          localStorage.setItem(name, JSON.stringify(serialized));
+        },
+        removeItem: (name) => localStorage.removeItem(name),
       },
     }
   )

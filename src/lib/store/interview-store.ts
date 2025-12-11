@@ -59,7 +59,7 @@ export const useInterviewStore = create<InterviewStore>((set, get) => ({
           ...state.messages,
           {
             ...message,
-            timestamp: typeof window !== "undefined" ? new Date() : new Date(0),
+            timestamp: new Date(),
           },
         ],
       };

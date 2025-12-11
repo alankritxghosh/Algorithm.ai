@@ -106,40 +106,46 @@ export const useExecutionStore = create<ExecutionStore>()(
     }),
     {
       name: "execution-storage",
-      serialize: (state) => {
-        return JSON.stringify({
-          ...state,
-          state: {
-            ...state.state,
-            executions: state.state.executions.map((e: Execution) => ({
-              ...e,
-              startedAt: e.startedAt.toISOString(),
-              completedAt: e.completedAt?.toISOString(),
-            })),
-            executionLogs: state.state.executionLogs.map((l: ExecutionLog) => ({
-              ...l,
-              timestamp: l.timestamp.toISOString(),
-            })),
-          },
-        });
-      },
-      deserialize: (str) => {
-        const parsed = JSON.parse(str);
-        return {
-          ...parsed,
-          state: {
-            ...parsed.state,
-            executions: parsed.state.executions.map((e: any) => ({
-              ...e,
-              startedAt: new Date(e.startedAt),
-              completedAt: e.completedAt ? new Date(e.completedAt) : undefined,
-            })),
-            executionLogs: parsed.state.executionLogs.map((l: any) => ({
-              ...l,
-              timestamp: new Date(l.timestamp),
-            })),
-          },
-        };
+      storage: {
+        getItem: (name) => {
+          const str = localStorage.getItem(name);
+          if (!str) return null;
+          const parsed = JSON.parse(str);
+          return {
+            ...parsed,
+            state: {
+              ...parsed.state,
+              executions: (parsed.state.executions || []).map((e: any) => ({
+                ...e,
+                startedAt: new Date(e.startedAt),
+                completedAt: e.completedAt ? new Date(e.completedAt) : undefined,
+              })),
+              executionLogs: (parsed.state.executionLogs || []).map((l: any) => ({
+                ...l,
+                timestamp: new Date(l.timestamp),
+              })),
+            },
+          };
+        },
+        setItem: (name, value) => {
+          const serialized = {
+            ...value,
+            state: {
+              ...value.state,
+              executions: value.state.executions.map((e: Execution) => ({
+                ...e,
+                startedAt: e.startedAt.toISOString(),
+                completedAt: e.completedAt?.toISOString(),
+              })),
+              executionLogs: value.state.executionLogs.map((l: ExecutionLog) => ({
+                ...l,
+                timestamp: l.timestamp.toISOString(),
+              })),
+            },
+          };
+          localStorage.setItem(name, JSON.stringify(serialized));
+        },
+        removeItem: (name) => localStorage.removeItem(name),
       },
     }
   )

@@ -5,7 +5,6 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
-import { motion, AnimatePresence } from "framer-motion";
 import {
   Target,
   Users,
@@ -13,9 +12,19 @@ import {
   Zap,
   Sparkles,
 } from "lucide-react";
+import { useMounted } from "@/lib/hooks/use-mounted";
 
 export function LiveManifest() {
+  const mounted = useMounted();
   const manifest = useInterviewStore((state) => state.manifest);
+  
+  if (!mounted) {
+    return (
+      <div className="h-full flex items-center justify-center">
+        <div className="w-2 h-2 bg-zinc-400 rounded-full animate-pulse" />
+      </div>
+    );
+  }
 
   // Defensive: ensure arrays exist
   const integrations = manifest.integrations || [];
@@ -87,23 +96,15 @@ export function LiveManifest() {
                 </h3>
                 {integrations.length > 0 ? (
                   <div className="flex flex-wrap gap-2">
-                    <AnimatePresence>
-                      {integrations.map((integration) => (
-                        <motion.div
-                          key={integration}
-                          initial={{ opacity: 0, scale: 0.8 }}
-                          animate={{ opacity: 1, scale: 1 }}
-                          exit={{ opacity: 0, scale: 0.8 }}
-                        >
-                          <Badge
-                            variant="secondary"
-                            className="bg-blue-500/20 text-blue-300 border-blue-500/30"
-                          >
-                            {integration}
-                          </Badge>
-                        </motion.div>
-                      ))}
-                    </AnimatePresence>
+                    {integrations.map((integration) => (
+                      <Badge
+                        key={integration}
+                        variant="secondary"
+                        className="bg-blue-500/20 text-blue-300 border-blue-500/30"
+                      >
+                        {integration}
+                      </Badge>
+                    ))}
                   </div>
                 ) : (
                   <p className="text-sm text-zinc-500 italic">None detected</p>
@@ -122,23 +123,15 @@ export function LiveManifest() {
                 </h3>
                 {triggers.length > 0 ? (
                   <div className="flex flex-wrap gap-2">
-                    <AnimatePresence>
-                      {triggers.map((trigger) => (
-                        <motion.div
-                          key={trigger}
-                          initial={{ opacity: 0, scale: 0.8 }}
-                          animate={{ opacity: 1, scale: 1 }}
-                          exit={{ opacity: 0, scale: 0.8 }}
-                        >
-                          <Badge
-                            variant="secondary"
-                            className="bg-yellow-500/20 text-yellow-300 border-yellow-500/30"
-                          >
-                            {trigger}
-                          </Badge>
-                        </motion.div>
-                      ))}
-                    </AnimatePresence>
+                    {triggers.map((trigger) => (
+                      <Badge
+                        key={trigger}
+                        variant="secondary"
+                        className="bg-yellow-500/20 text-yellow-300 border-yellow-500/30"
+                      >
+                        {trigger}
+                      </Badge>
+                    ))}
                   </div>
                 ) : (
                   <p className="text-sm text-zinc-500 italic">None detected</p>
@@ -157,23 +150,15 @@ export function LiveManifest() {
                 </h3>
                 {capabilities.length > 0 ? (
                   <div className="flex flex-wrap gap-2">
-                    <AnimatePresence>
-                      {capabilities.map((capability) => (
-                        <motion.div
-                          key={capability}
-                          initial={{ opacity: 0, scale: 0.8 }}
-                          animate={{ opacity: 1, scale: 1 }}
-                          exit={{ opacity: 0, scale: 0.8 }}
-                        >
-                          <Badge
-                            variant="secondary"
-                            className="bg-purple-500/20 text-purple-300 border-purple-500/30"
-                          >
-                            {capability}
-                          </Badge>
-                        </motion.div>
-                      ))}
-                    </AnimatePresence>
+                    {capabilities.map((capability) => (
+                      <Badge
+                        key={capability}
+                        variant="secondary"
+                        className="bg-purple-500/20 text-purple-300 border-purple-500/30"
+                      >
+                        {capability}
+                      </Badge>
+                    ))}
                   </div>
                 ) : (
                   <p className="text-sm text-zinc-500 italic">None detected</p>

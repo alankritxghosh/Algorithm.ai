@@ -202,47 +202,53 @@ export const useBuildStore = create<BuildStore>()(
     }),
     {
       name: "build-storage",
-      serialize: (state) => {
-        return JSON.stringify({
-          ...state,
-          state: {
-            ...state.state,
-            builds: state.state.builds.map((b: AgentBuild) => ({
-              ...b,
-              createdAt: b.createdAt.toISOString(),
-              updatedAt: b.updatedAt.toISOString(),
-              completedAt: b.completedAt?.toISOString(),
-              deployedAt: b.deployedAt?.toISOString(),
-              logs: b.logs.map((l) => ({
-                ...l,
-                timestamp: l.timestamp.toISOString(),
+      storage: {
+        getItem: (name) => {
+          const str = localStorage.getItem(name);
+          if (!str) return null;
+          const parsed = JSON.parse(str);
+          return {
+            ...parsed,
+            state: {
+              ...parsed.state,
+              builds: (parsed.state.builds || []).map((b: any) => ({
+                ...b,
+                nodes: b.nodes || [],
+                edges: b.edges || [],
+                version: b.version || "1.0.0",
+                createdAt: new Date(b.createdAt),
+                updatedAt: new Date(b.updatedAt),
+                completedAt: b.completedAt ? new Date(b.completedAt) : undefined,
+                deployedAt: b.deployedAt ? new Date(b.deployedAt) : undefined,
+                logs: (b.logs || []).map((l: any) => ({
+                  ...l,
+                  timestamp: new Date(l.timestamp),
+                })),
               })),
-            })),
-          },
-        });
-      },
-      deserialize: (str) => {
-        const parsed = JSON.parse(str);
-        return {
-          ...parsed,
-          state: {
-            ...parsed.state,
-            builds: parsed.state.builds.map((b: any) => ({
-              ...b,
-              nodes: b.nodes || [],
-              edges: b.edges || [],
-              version: b.version || "1.0.0",
-              createdAt: new Date(b.createdAt),
-              updatedAt: new Date(b.updatedAt),
-              completedAt: b.completedAt ? new Date(b.completedAt) : undefined,
-              deployedAt: b.deployedAt ? new Date(b.deployedAt) : undefined,
-              logs: b.logs.map((l: any) => ({
-                ...l,
-                timestamp: new Date(l.timestamp),
+            },
+          };
+        },
+        setItem: (name, value) => {
+          const serialized = {
+            ...value,
+            state: {
+              ...value.state,
+              builds: value.state.builds.map((b: AgentBuild) => ({
+                ...b,
+                createdAt: b.createdAt.toISOString(),
+                updatedAt: b.updatedAt.toISOString(),
+                completedAt: b.completedAt?.toISOString(),
+                deployedAt: b.deployedAt?.toISOString(),
+                logs: b.logs.map((l) => ({
+                  ...l,
+                  timestamp: l.timestamp.toISOString(),
+                })),
               })),
-            })),
-          },
-        };
+            },
+          };
+          localStorage.setItem(name, JSON.stringify(serialized));
+        },
+        removeItem: (name) => localStorage.removeItem(name),
       },
     }
   )

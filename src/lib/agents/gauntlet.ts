@@ -368,7 +368,7 @@ Return ONLY the corrected TypeScript code. No markdown, no explanations.`;
 /**
  * Generate a test report for display
  */
-export function generateTestReport(result: GauntletResult): string {
+export async function generateTestReport(result: GauntletResult): Promise<string> {
   const lines: string[] = [
     `# Gauntlet QA Report`,
     ``,

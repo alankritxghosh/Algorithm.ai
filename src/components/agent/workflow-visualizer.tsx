@@ -213,7 +213,7 @@ export function WorkflowVisualizer({ agent }: WorkflowVisualizerProps) {
         <Controls className="!bg-zinc-900 !border-zinc-800 !rounded-lg [&>button]:!bg-zinc-800 [&>button]:!border-zinc-700 [&>button]:!text-zinc-400 [&>button:hover]:!bg-zinc-700" />
         <MiniMap 
           className="!bg-zinc-900 !border-zinc-800 !rounded-lg"
-          nodeColor={(node) => {
+          nodeColor={(node: Node) => {
             switch (node.type) {
               case "trigger": return "#16a34a";
               case "action": return "#2563eb";
