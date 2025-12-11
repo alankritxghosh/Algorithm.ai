@@ -8,10 +8,11 @@ import { motion } from "framer-motion";
 const buildSteps: { state: BuildState; label: string; description: string }[] = [
   { state: "PENDING", label: "Pending", description: "Waiting to start" },
   { state: "BUILDING", label: "Building", description: "Initializing build" },
-  { state: "GENERATING_CODE", label: "Generating Code", description: "Creating agent code" },
-  { state: "CREATING_WORKFLOW", label: "Creating Workflow", description: "Building workflow" },
-  { state: "DEPLOYING", label: "Deploying", description: "Deploying agent" },
-  { state: "COMPLETED", label: "Completed", description: "Build successful" },
+  { state: "GENERATING_CODE", label: "Generating Code", description: "Creating TypeScript agent" },
+  { state: "CREATING_WORKFLOW", label: "Creating Workflow", description: "Building workflow nodes" },
+  { state: "DEPLOYING", label: "Deploying", description: "Preparing environment" },
+  { state: "STRESS_TESTING", label: "The Gauntlet", description: "Automated QA testing" },
+  { state: "COMPLETED", label: "Deployed", description: "Agent is live!" },
 ];
 
 export function BuildProgress({ build }: { build: AgentBuild }) {

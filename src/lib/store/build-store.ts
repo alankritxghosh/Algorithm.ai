@@ -2,7 +2,7 @@
 
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import type { AgentBuild, BuildState, BuildLog } from "@/lib/types/agent-schema";
+import type { AgentBuild, BuildState, BuildLog, AgentNode, AgentEdge } from "@/lib/types/agent-schema";
 
 interface BuildStore {
   // State
@@ -15,8 +15,12 @@ interface BuildStore {
   addBuildLog: (id: string, log: Omit<BuildLog, "id" | "timestamp">) => void;
   updateBuildCode: (id: string, code: string) => void;
   updateBuildWorkflow: (id: string, workflow: string) => void;
+  updateBuildNodes: (id: string, nodes: AgentNode[], edges: AgentEdge[]) => void;
+  updateBuildVersion: (id: string, version: string) => void;
+  markDeployed: (id: string) => void;
   getBuild: (id: string) => AgentBuild | null;
   getBuildByConversation: (conversationId: string) => AgentBuild | null;
+  getDeployedAgents: () => AgentBuild[];
   setCurrentBuild: (id: string | null) => void;
   deleteBuild: (id: string) => void;
 }
@@ -36,7 +40,10 @@ export const useBuildStore = create<BuildStore>()(
           conversationId,
           manifest,
           state: "PENDING",
+          nodes: [],
+          edges: [],
           logs: [],
+          version: "1.0.0",
           createdAt: new Date(),
           updatedAt: new Date(),
         };
@@ -116,6 +123,52 @@ export const useBuildStore = create<BuildStore>()(
         }));
       },
 
+      // Update build nodes and edges (for ReactFlow visualization)
+      updateBuildNodes: (id, nodes, edges) => {
+        set((state) => ({
+          builds: state.builds.map((build) =>
+            build.id === id
+              ? {
+                  ...build,
+                  nodes,
+                  edges,
+                  updatedAt: new Date(),
+                }
+              : build
+          ),
+        }));
+      },
+
+      // Update build version (for hotfix deployments)
+      updateBuildVersion: (id, version) => {
+        set((state) => ({
+          builds: state.builds.map((build) =>
+            build.id === id
+              ? {
+                  ...build,
+                  version,
+                  updatedAt: new Date(),
+                }
+              : build
+          ),
+        }));
+      },
+
+      // Mark build as deployed
+      markDeployed: (id) => {
+        set((state) => ({
+          builds: state.builds.map((build) =>
+            build.id === id
+              ? {
+                  ...build,
+                  deployedAt: new Date(),
+                  updatedAt: new Date(),
+                }
+              : build
+          ),
+        }));
+      },
+
       // Get build by ID
       getBuild: (id) => {
         const state = get();
@@ -126,6 +179,12 @@ export const useBuildStore = create<BuildStore>()(
       getBuildByConversation: (conversationId) => {
         const state = get();
         return state.builds.find((b) => b.conversationId === conversationId) || null;
+      },
+
+      // Get all deployed agents
+      getDeployedAgents: () => {
+        const state = get();
+        return state.builds.filter((b) => b.state === "COMPLETED" && b.deployedAt);
       },
 
       // Set current build
@@ -153,6 +212,7 @@ export const useBuildStore = create<BuildStore>()(
               createdAt: b.createdAt.toISOString(),
               updatedAt: b.updatedAt.toISOString(),
               completedAt: b.completedAt?.toISOString(),
+              deployedAt: b.deployedAt?.toISOString(),
               logs: b.logs.map((l) => ({
                 ...l,
                 timestamp: l.timestamp.toISOString(),
@@ -169,9 +229,13 @@ export const useBuildStore = create<BuildStore>()(
             ...parsed.state,
             builds: parsed.state.builds.map((b: any) => ({
               ...b,
+              nodes: b.nodes || [],
+              edges: b.edges || [],
+              version: b.version || "1.0.0",
               createdAt: new Date(b.createdAt),
               updatedAt: new Date(b.updatedAt),
               completedAt: b.completedAt ? new Date(b.completedAt) : undefined,
+              deployedAt: b.deployedAt ? new Date(b.deployedAt) : undefined,
               logs: b.logs.map((l: any) => ({
                 ...l,
                 timestamp: new Date(l.timestamp),

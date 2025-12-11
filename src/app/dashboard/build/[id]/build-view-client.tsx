@@ -9,7 +9,7 @@ import { BuildLogs } from "@/components/build/build-logs";
 import { AgentConfig } from "@/components/build/agent-config";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { ArrowLeft, CheckCircle2, XCircle } from "lucide-react";
+import { ArrowLeft, CheckCircle2, XCircle, Rocket } from "lucide-react";
 import { startBuildProcess } from "@/lib/utils/build-processor";
 
 export function BuildViewClient({
@@ -27,6 +27,8 @@ export function BuildViewClient({
   const updateBuildState = useBuildStore((state) => state.updateBuildState);
   const updateBuildCode = useBuildStore((state) => state.updateBuildCode);
   const updateBuildWorkflow = useBuildStore((state) => state.updateBuildWorkflow);
+  const updateBuildNodes = useBuildStore((state) => state.updateBuildNodes);
+  const markDeployed = useBuildStore((state) => state.markDeployed);
 
   useEffect(() => {
     if (buildId && build && build.state === "PENDING") {
@@ -36,9 +38,11 @@ export function BuildViewClient({
         onLog: (id, log) => addBuildLog(id, log),
         onCodeGenerated: (id, code) => updateBuildCode(id, code),
         onWorkflowGenerated: (id, workflow) => updateBuildWorkflow(id, workflow),
+        onNodesGenerated: (id, nodes, edges) => updateBuildNodes(id, nodes, edges),
+        onDeployed: (id) => markDeployed(id),
       });
     }
-  }, [buildId, build, updateBuildState, addBuildLog, updateBuildCode, updateBuildWorkflow]);
+  }, [buildId, build, updateBuildState, addBuildLog, updateBuildCode, updateBuildWorkflow, updateBuildNodes, markDeployed]);
 
   if (!build) {
     return (
@@ -58,7 +62,7 @@ export function BuildViewClient({
 
   const isComplete = build.state === "COMPLETED";
   const isFailed = build.state === "FAILED";
-  const isBuilding = ["BUILDING", "GENERATING_CODE", "CREATING_WORKFLOW", "DEPLOYING"].includes(build.state);
+  const isBuilding = ["BUILDING", "GENERATING_CODE", "CREATING_WORKFLOW", "DEPLOYING", "STRESS_TESTING"].includes(build.state);
 
   return (
     <div className="h-screen flex flex-col bg-zinc-950">
@@ -83,9 +87,18 @@ export function BuildViewClient({
             </div>
           </div>
           {isComplete && (
-            <div className="flex items-center gap-2 text-green-500">
-              <CheckCircle2 className="h-5 w-5" />
-              <span className="text-sm font-medium">Build Complete</span>
+            <div className="flex items-center gap-4">
+              <div className="flex items-center gap-2 text-green-500">
+                <CheckCircle2 className="h-5 w-5" />
+                <span className="text-sm font-medium">Build Complete</span>
+              </div>
+              <Button
+                onClick={() => router.push(`/dashboard/agent/${buildId}`)}
+                className="bg-green-600 hover:bg-green-700"
+              >
+                <Rocket className="h-4 w-4 mr-2" />
+                View Agent
+              </Button>
             </div>
           )}
           {isFailed && (

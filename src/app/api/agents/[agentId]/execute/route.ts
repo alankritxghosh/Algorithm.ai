@@ -1,0 +1,146 @@
+import { NextRequest, NextResponse } from "next/server";
+
+/**
+ * Agent Execution API
+ * POST /api/agents/[agentId]/execute
+ * 
+ * Executes the agent with provided input and returns the result.
+ * For MVP, this simulates execution since we're not running actual code.
+ */
+export async function POST(
+  request: NextRequest,
+  { params }: { params: Promise<{ agentId: string }> }
+) {
+  const startTime = Date.now();
+  
+  try {
+    const { agentId } = await params;
+    const body = await request.json();
+    const { input } = body;
+
+    // Log execution start
+    console.log(`[Agent ${agentId}] Execution started`, { input });
+
+    // Simulate processing delay (1-3 seconds)
+    await new Promise((resolve) => 
+      setTimeout(resolve, 1000 + Math.random() * 2000)
+    );
+
+    // For MVP: Simulate agent response based on input
+    // In production, this would actually execute the agent code
+    const output = simulateAgentExecution(agentId, input);
+
+    const duration = Date.now() - startTime;
+
+    // Log execution complete
+    console.log(`[Agent ${agentId}] Execution completed in ${duration}ms`, { output });
+
+    return NextResponse.json({
+      success: true,
+      output,
+      executionId: `exec-${Date.now()}`,
+      duration,
+    });
+
+  } catch (error) {
+    const duration = Date.now() - startTime;
+    console.error(`[Agent] Execution failed:`, error);
+
+    return NextResponse.json({
+      success: false,
+      output: null,
+      error: error instanceof Error ? error.message : "Execution failed",
+      duration,
+    }, { status: 500 });
+  }
+}
+
+/**
+ * Simulate agent execution for MVP
+ * In production, this would dynamically execute the generated TypeScript code
+ */
+function simulateAgentExecution(
+  agentId: string, 
+  input: Record<string, any>
+): Record<string, any> {
+  // Handle chat-style input
+  if (input.message) {
+    const message = input.message.toLowerCase();
+    
+    // Simple response patterns
+    if (message.includes("hello") || message.includes("hi")) {
+      return {
+        response: "Hello! I'm your AI agent. How can I help you today?",
+        timestamp: new Date().toISOString(),
+      };
+    }
+    
+    if (message.includes("help")) {
+      return {
+        response: "I can help you with various tasks. Just describe what you need and I'll do my best to assist.",
+        timestamp: new Date().toISOString(),
+      };
+    }
+    
+    if (message.includes("status")) {
+      return {
+        response: "All systems operational. I'm ready to process your requests.",
+        status: "active",
+        timestamp: new Date().toISOString(),
+      };
+    }
+    
+    // Default response
+    return {
+      response: `I received your message: "${input.message}". Processing complete.`,
+      processed: true,
+      timestamp: new Date().toISOString(),
+    };
+  }
+
+  // Handle automation-style input
+  return {
+    status: "success",
+    input: input,
+    result: {
+      processed: true,
+      items: Object.keys(input).length,
+      timestamp: new Date().toISOString(),
+    },
+    metadata: {
+      agentId,
+      executedAt: new Date().toISOString(),
+      version: "1.0.0",
+    },
+  };
+}
+
+/**
+ * GET handler for execution status/history
+ */
+export async function GET(
+  request: NextRequest,
+  { params }: { params: Promise<{ agentId: string }> }
+) {
+  const { agentId } = await params;
+  
+  // Return mock execution history
+  return NextResponse.json({
+    agentId,
+    executions: [
+      {
+        id: "exec-1",
+        status: "success",
+        startedAt: new Date(Date.now() - 3600000).toISOString(),
+        duration: 1234,
+      },
+      {
+        id: "exec-2",
+        status: "success",
+        startedAt: new Date(Date.now() - 1800000).toISOString(),
+        duration: 2345,
+      },
+    ],
+    total: 2,
+  });
+}

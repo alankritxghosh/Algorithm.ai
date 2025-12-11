@@ -13,7 +13,7 @@ export type InterviewState =
 
 /**
  * Build State Machine
- * PENDING -> BUILDING -> GENERATING_CODE -> CREATING_WORKFLOW -> DEPLOYING -> COMPLETED | FAILED
+ * PENDING -> BUILDING -> GENERATING_CODE -> CREATING_WORKFLOW -> DEPLOYING -> STRESS_TESTING -> COMPLETED | FAILED
  */
 export type BuildState =
   | "PENDING"
@@ -21,8 +21,41 @@ export type BuildState =
   | "GENERATING_CODE"
   | "CREATING_WORKFLOW"
   | "DEPLOYING"
+  | "STRESS_TESTING"
   | "COMPLETED"
   | "FAILED";
+
+/**
+ * Agent Type - Determines the runtime interface
+ */
+export type AgentType = "chat" | "automation";
+
+/**
+ * Agent Node - For ReactFlow visualization
+ */
+export interface AgentNode {
+  id: string;
+  type: "trigger" | "action" | "condition";
+  position: { x: number; y: number };
+  data: {
+    label: string;
+    description?: string;
+    code?: string;
+    integration?: string;
+    config?: Record<string, any>;
+  };
+}
+
+/**
+ * Agent Edge - Connections between nodes
+ */
+export interface AgentEdge {
+  id: string;
+  source: string;
+  target: string;
+  label?: string;
+  animated?: boolean;
+}
 
 /**
  * Project Manifest - The extracted requirements from the interview
@@ -33,7 +66,31 @@ export interface ProjectManifest {
   integrations: string[];
   triggers: string[];
   required_capabilities: string[];
+  type: AgentType;
+  inputs?: ManifestInput[];
 }
+
+/**
+ * Input field definition for automation agents
+ */
+export interface ManifestInput {
+  name: string;
+  type: "string" | "number" | "boolean" | "json";
+  required: boolean;
+  description?: string;
+  default?: any;
+}
+
+/**
+ * Zod Schema for ManifestInput validation
+ */
+export const ManifestInputSchema = z.object({
+  name: z.string(),
+  type: z.enum(["string", "number", "boolean", "json"]),
+  required: z.boolean(),
+  description: z.string().optional(),
+  default: z.any().optional(),
+});
 
 /**
  * Zod Schema for ProjectManifest validation
@@ -45,6 +102,8 @@ export const ProjectManifestSchema = z.object({
   integrations: z.array(z.string()).default([]),
   triggers: z.array(z.string()).default([]),
   required_capabilities: z.array(z.string()).default([]),
+  type: z.enum(["chat", "automation"]).default("automation"),
+  inputs: z.array(ManifestInputSchema).optional(),
 });
 
 /**
@@ -72,10 +131,14 @@ export interface AgentBuild {
   state: BuildState;
   code?: string;
   workflow?: string;
+  nodes: AgentNode[];
+  edges: AgentEdge[];
   logs: BuildLog[];
+  version: string;
   createdAt: Date;
   updatedAt: Date;
   completedAt?: Date;
+  deployedAt?: Date;
 }
 
 /**
@@ -89,6 +152,58 @@ export interface BuildLog {
 }
 
 /**
+ * Execution record - tracks each run of an agent
+ */
+export interface Execution {
+  id: string;
+  agentId: string;
+  status: "running" | "success" | "failed";
+  input: Record<string, any>;
+  output?: Record<string, any>;
+  error?: string;
+  startedAt: Date;
+  completedAt?: Date;
+  durationMs?: number;
+}
+
+/**
+ * Execution log - detailed step-by-step logs for an execution
+ */
+export interface ExecutionLog {
+  id: string;
+  executionId: string;
+  nodeId: string;
+  status: "pending" | "running" | "success" | "failed";
+  input?: Record<string, any>;
+  output?: Record<string, any>;
+  error?: string;
+  timestamp: Date;
+  durationMs?: number;
+}
+
+/**
+ * Gauntlet Test Case - synthetic test for QA
+ */
+export interface GauntletTestCase {
+  id: string;
+  name: string;
+  input: Record<string, any>;
+  expectedBehavior: string;
+  passed?: boolean;
+  error?: string;
+}
+
+/**
+ * Gauntlet Result - result of stress testing
+ */
+export interface GauntletResult {
+  passed: boolean;
+  testCases: GauntletTestCase[];
+  attempts: number;
+  finalCode?: string;
+}
+
+/**
  * Initial empty manifest
  */
 export const emptyManifest: ProjectManifest = {
@@ -97,4 +212,6 @@ export const emptyManifest: ProjectManifest = {
   integrations: [],
   triggers: [],
   required_capabilities: [],
+  type: "automation",
+  inputs: [],
 };
