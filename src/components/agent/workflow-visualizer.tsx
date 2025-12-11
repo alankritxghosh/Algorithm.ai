@@ -28,7 +28,6 @@ import {
   XCircle,
   Code2
 } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
 
 interface WorkflowVisualizerProps {
   agent: AgentBuild;
@@ -139,9 +138,45 @@ const nodeTypes = {
 export function WorkflowVisualizer({ agent }: WorkflowVisualizerProps) {
   const [selectedNode, setSelectedNode] = useState<AgentNode | null>(null);
 
+  // Fallback nodes if none exist
+  const agentNodes = agent.nodes || [];
+  const agentEdges = agent.edges || [];
+
   // Convert agent nodes to ReactFlow nodes
   const initialNodes: Node[] = useMemo(() => {
-    return agent.nodes.map((node) => ({
+    if (agentNodes.length === 0) {
+      // Generate default nodes based on manifest
+      return [
+        {
+          id: "trigger-1",
+          type: "trigger",
+          position: { x: 50, y: 150 },
+          data: {
+            label: agent.manifest?.triggers?.[0] || "Trigger",
+            description: "Agent start point",
+          },
+        },
+        {
+          id: "action-1",
+          type: "action",
+          position: { x: 300, y: 150 },
+          data: {
+            label: "Process",
+            description: agent.manifest?.goal || "Execute agent logic",
+          },
+        },
+        {
+          id: "action-2",
+          type: "action",
+          position: { x: 550, y: 150 },
+          data: {
+            label: "Complete",
+            description: "Return result",
+          },
+        },
+      ];
+    }
+    return agentNodes.map((node) => ({
       id: node.id,
       type: node.type,
       position: node.position,
@@ -153,11 +188,18 @@ export function WorkflowVisualizer({ agent }: WorkflowVisualizerProps) {
         integration: node.data.integration,
       },
     }));
-  }, [agent.nodes]);
+  }, [agentNodes, agent.manifest]);
 
   // Convert agent edges to ReactFlow edges
   const initialEdges: Edge[] = useMemo(() => {
-    return agent.edges.map((edge) => ({
+    if (agentEdges.length === 0 && agentNodes.length === 0) {
+      // Generate default edges for fallback nodes
+      return [
+        { id: "e1", source: "trigger-1", target: "action-1", animated: true, style: { stroke: "#52525b", strokeWidth: 2 } },
+        { id: "e2", source: "action-1", target: "action-2", animated: true, style: { stroke: "#52525b", strokeWidth: 2 } },
+      ];
+    }
+    return agentEdges.map((edge) => ({
       id: edge.id,
       source: edge.source,
       target: edge.target,
@@ -166,7 +208,7 @@ export function WorkflowVisualizer({ agent }: WorkflowVisualizerProps) {
       labelStyle: { fill: "#a1a1aa", fontSize: 12 },
       label: edge.label,
     }));
-  }, [agent.edges]);
+  }, [agentEdges, agentNodes]);
 
   const [nodes, setNodes, onNodesChange] = useNodesState(initialNodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState(initialEdges);
@@ -179,21 +221,6 @@ export function WorkflowVisualizer({ agent }: WorkflowVisualizerProps) {
   }, [agent.nodes]);
 
   const closeInspector = () => setSelectedNode(null);
-
-  // Handle empty state
-  if (agent.nodes.length === 0) {
-    return (
-      <div className="h-full flex items-center justify-center bg-zinc-950">
-        <Card className="bg-zinc-900 border-zinc-800 p-8 text-center">
-          <GitBranch className="h-12 w-12 text-zinc-600 mx-auto mb-4" />
-          <h3 className="text-lg font-medium text-zinc-400 mb-2">No Workflow Data</h3>
-          <p className="text-sm text-zinc-500">
-            This agent doesn't have workflow nodes generated yet.
-          </p>
-        </Card>
-      </div>
-    );
-  }
 
   return (
     <div className="h-full relative">
@@ -225,98 +252,93 @@ export function WorkflowVisualizer({ agent }: WorkflowVisualizerProps) {
       </ReactFlow>
 
       {/* Node Inspector Panel */}
-      <AnimatePresence>
-        {selectedNode && (
-          <motion.div
-            initial={{ x: 400, opacity: 0 }}
-            animate={{ x: 0, opacity: 1 }}
-            exit={{ x: 400, opacity: 0 }}
-            className="absolute top-0 right-0 h-full w-96 bg-zinc-900 border-l border-zinc-800 shadow-2xl"
-          >
-            <div className="flex items-center justify-between p-4 border-b border-zinc-800">
-              <div className="flex items-center gap-2">
-                {selectedNode.type === "trigger" && <Play className="h-4 w-4 text-green-500" />}
-                {selectedNode.type === "action" && <Zap className="h-4 w-4 text-blue-500" />}
-                {selectedNode.type === "condition" && <GitBranch className="h-4 w-4 text-orange-500" />}
-                <h3 className="font-medium text-zinc-100">{selectedNode.data.label}</h3>
-              </div>
-              <Button variant="ghost" size="icon" onClick={closeInspector}>
-                <X className="h-4 w-4" />
-              </Button>
+      {selectedNode && (
+        <div
+          className="absolute top-0 right-0 h-full w-96 bg-zinc-900 border-l border-zinc-800 shadow-2xl transition-transform duration-200"
+        >
+          <div className="flex items-center justify-between p-4 border-b border-zinc-800">
+            <div className="flex items-center gap-2">
+              {selectedNode.type === "trigger" && <Play className="h-4 w-4 text-green-500" />}
+              {selectedNode.type === "action" && <Zap className="h-4 w-4 text-blue-500" />}
+              {selectedNode.type === "condition" && <GitBranch className="h-4 w-4 text-orange-500" />}
+              <h3 className="font-medium text-zinc-100">{selectedNode.data.label}</h3>
             </div>
+            <Button variant="ghost" size="icon" onClick={closeInspector}>
+              <X className="h-4 w-4" />
+            </Button>
+          </div>
 
-            <ScrollArea className="h-[calc(100%-60px)]">
-              <div className="p-4 space-y-4">
-                {/* Node Type */}
+          <ScrollArea className="h-[calc(100%-60px)]">
+            <div className="p-4 space-y-4">
+              {/* Node Type */}
+              <div>
+                <label className="text-xs text-zinc-500 uppercase tracking-wider">Type</label>
+                <Badge 
+                  variant="outline" 
+                  className={`mt-1 ${
+                    selectedNode.type === "trigger" 
+                      ? "border-green-600 text-green-500"
+                      : selectedNode.type === "action"
+                      ? "border-blue-600 text-blue-500"
+                      : "border-orange-600 text-orange-500"
+                  }`}
+                >
+                  {selectedNode.type}
+                </Badge>
+              </div>
+
+              {/* Description */}
+              {selectedNode.data.description && (
                 <div>
-                  <label className="text-xs text-zinc-500 uppercase tracking-wider">Type</label>
-                  <Badge 
-                    variant="outline" 
-                    className={`mt-1 ${
-                      selectedNode.type === "trigger" 
-                        ? "border-green-600 text-green-500"
-                        : selectedNode.type === "action"
-                        ? "border-blue-600 text-blue-500"
-                        : "border-orange-600 text-orange-500"
-                    }`}
-                  >
-                    {selectedNode.type}
+                  <label className="text-xs text-zinc-500 uppercase tracking-wider">Description</label>
+                  <p className="text-sm text-zinc-300 mt-1">{selectedNode.data.description}</p>
+                </div>
+              )}
+
+              {/* Integration */}
+              {selectedNode.data.integration && (
+                <div>
+                  <label className="text-xs text-zinc-500 uppercase tracking-wider">Integration</label>
+                  <Badge variant="outline" className="mt-1 border-zinc-700">
+                    {selectedNode.data.integration}
                   </Badge>
                 </div>
+              )}
 
-                {/* Description */}
-                {selectedNode.data.description && (
-                  <div>
-                    <label className="text-xs text-zinc-500 uppercase tracking-wider">Description</label>
-                    <p className="text-sm text-zinc-300 mt-1">{selectedNode.data.description}</p>
-                  </div>
-                )}
-
-                {/* Integration */}
-                {selectedNode.data.integration && (
-                  <div>
-                    <label className="text-xs text-zinc-500 uppercase tracking-wider">Integration</label>
-                    <Badge variant="outline" className="mt-1 border-zinc-700">
-                      {selectedNode.data.integration}
-                    </Badge>
-                  </div>
-                )}
-
-                {/* Code Preview */}
-                {selectedNode.data.code && (
-                  <div>
-                    <label className="text-xs text-zinc-500 uppercase tracking-wider flex items-center gap-1">
-                      <Code2 className="h-3 w-3" />
-                      Code
-                    </label>
-                    <pre className="mt-2 p-3 bg-zinc-950 rounded-lg border border-zinc-800 text-xs font-mono text-zinc-300 overflow-x-auto">
-                      {selectedNode.data.code}
-                    </pre>
-                  </div>
-                )}
-
-                {/* Config */}
-                {selectedNode.data.config && (
-                  <div>
-                    <label className="text-xs text-zinc-500 uppercase tracking-wider">Configuration</label>
-                    <pre className="mt-2 p-3 bg-zinc-950 rounded-lg border border-zinc-800 text-xs font-mono text-zinc-300 overflow-x-auto">
-                      {JSON.stringify(selectedNode.data.config, null, 2)}
-                    </pre>
-                  </div>
-                )}
-
-                {/* Position */}
+              {/* Code Preview */}
+              {selectedNode.data.code && (
                 <div>
-                  <label className="text-xs text-zinc-500 uppercase tracking-wider">Position</label>
-                  <p className="text-sm text-zinc-400 mt-1 font-mono">
-                    x: {selectedNode.position.x}, y: {selectedNode.position.y}
-                  </p>
+                  <label className="text-xs text-zinc-500 uppercase tracking-wider flex items-center gap-1">
+                    <Code2 className="h-3 w-3" />
+                    Code
+                  </label>
+                  <pre className="mt-2 p-3 bg-zinc-950 rounded-lg border border-zinc-800 text-xs font-mono text-zinc-300 overflow-x-auto">
+                    {selectedNode.data.code}
+                  </pre>
                 </div>
+              )}
+
+              {/* Config */}
+              {selectedNode.data.config && (
+                <div>
+                  <label className="text-xs text-zinc-500 uppercase tracking-wider">Configuration</label>
+                  <pre className="mt-2 p-3 bg-zinc-950 rounded-lg border border-zinc-800 text-xs font-mono text-zinc-300 overflow-x-auto">
+                    {JSON.stringify(selectedNode.data.config, null, 2)}
+                  </pre>
+                </div>
+              )}
+
+              {/* Position */}
+              <div>
+                <label className="text-xs text-zinc-500 uppercase tracking-wider">Position</label>
+                <p className="text-sm text-zinc-400 mt-1 font-mono">
+                  x: {selectedNode.position.x}, y: {selectedNode.position.y}
+                </p>
               </div>
-            </ScrollArea>
-          </motion.div>
-        )}
-      </AnimatePresence>
+            </div>
+          </ScrollArea>
+        </div>
+      )}
     </div>
   );
 }

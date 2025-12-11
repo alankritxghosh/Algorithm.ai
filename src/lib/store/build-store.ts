@@ -216,6 +216,11 @@ export const useBuildStore = create<BuildStore>()(
                 nodes: b.nodes || [],
                 edges: b.edges || [],
                 version: b.version || "1.0.0",
+                manifest: {
+                  ...b.manifest,
+                  type: b.manifest?.type || "automation",
+                  inputs: b.manifest?.inputs || [],
+                },
                 createdAt: new Date(b.createdAt),
                 updatedAt: new Date(b.updatedAt),
                 completedAt: b.completedAt ? new Date(b.completedAt) : undefined,

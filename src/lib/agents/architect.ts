@@ -12,6 +12,51 @@ export interface ArchitectSummary {
 }
 
 /**
+ * Sanitize Mermaid diagram to fix common syntax issues
+ * - Escapes special characters in node labels
+ * - Removes problematic characters that break parsing
+ */
+function sanitizeMermaidDiagram(diagram: string): string {
+  // Replace problematic characters in node labels [...]
+  let sanitized = diagram.replace(/\[([^\]]+)\]/g, (match, label) => {
+    // Remove or replace special characters that break Mermaid
+    let cleanLabel = label
+      .replace(/[()]/g, '') // Remove parentheses
+      .replace(/,/g, ' -') // Replace commas with dashes
+      .replace(/"/g, "'") // Replace double quotes with single
+      .replace(/\n/g, ' ') // Remove newlines
+      .replace(/\s+/g, ' ') // Normalize whitespace
+      .trim();
+    
+    // Truncate very long labels
+    if (cleanLabel.length > 40) {
+      cleanLabel = cleanLabel.substring(0, 37) + '...';
+    }
+    
+    return `[${cleanLabel}]`;
+  });
+  
+  // Also handle {diamond} nodes
+  sanitized = sanitized.replace(/\{([^}]+)\}/g, (match, label) => {
+    let cleanLabel = label
+      .replace(/[()]/g, '')
+      .replace(/,/g, ' -')
+      .replace(/"/g, "'")
+      .replace(/\n/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    
+    if (cleanLabel.length > 30) {
+      cleanLabel = cleanLabel.substring(0, 27) + '...';
+    }
+    
+    return `{${cleanLabel}}`;
+  });
+  
+  return sanitized;
+}
+
+/**
  * Architect Agent: Generates comprehensive summary using Gemini 3 Pro
  * Falls back to Gemini 2.0 Flash if Gemini 3 is not available
  */
@@ -49,7 +94,9 @@ Analyze this specification and generate the summary in the JSON format specified
       
       // Ensure arrays exist
       parsed.workflowSteps = parsed.workflowSteps || [];
-      parsed.mermaidDiagram = parsed.mermaidDiagram || "graph TD\n  A[Start] --> B[Agent Process]\n  B --> C[End]";
+      parsed.mermaidDiagram = sanitizeMermaidDiagram(
+        parsed.mermaidDiagram || "graph TD\n  A[Start] --> B[Agent Process]\n  B --> C[End]"
+      );
       
     } catch (parseError) {
       console.error("Failed to parse architect response:", parseError);

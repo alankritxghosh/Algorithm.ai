@@ -6,11 +6,11 @@ import { useBuildStore } from "@/lib/store/build-store";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Separator } from "@/components/ui/separator";
 import { CheckCircle2, FileText, Workflow, Loader2 } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import mermaid from "mermaid";
+import { generateId } from "@/lib/hooks/use-mounted";
 
 export function SignOffCard() {
   const manifest = useInterviewStore((state) => state.manifest);
@@ -50,7 +50,7 @@ export function SignOffCard() {
               }
             });
             
-            const id = `mermaid-${Date.now()}`;
+            const id = generateId("mermaid");
             const diagram = architectSummary.mermaidDiagram;
             
             mermaid.render(id, diagram).then((result) => {
@@ -59,11 +59,21 @@ export function SignOffCard() {
               }
             }).catch((error) => {
               console.error("Mermaid rendering error:", error);
+              // Show a simple visual workflow instead
               if (mermaidRef.current) {
+                const steps = architectSummary.workflowSteps || ["Start", "Process", "End"];
+                const stepsHtml = steps.map((step, i) => `
+                  <div class="flex items-center gap-3">
+                    <div class="h-8 w-8 rounded-full bg-zinc-800 border border-zinc-700 flex items-center justify-center text-xs font-medium text-zinc-300">${i + 1}</div>
+                    <span class="text-sm text-zinc-300">${step}</span>
+                  </div>
+                  ${i < steps.length - 1 ? '<div class="ml-4 h-6 border-l border-zinc-700"></div>' : ''}
+                `).join('');
+                
                 mermaidRef.current.innerHTML = `
-                  <div class="text-center py-4">
-                    <p class="text-sm text-zinc-500 mb-2">Workflow Diagram</p>
-                    <pre class="text-xs text-zinc-600 font-mono bg-zinc-900 p-2 rounded overflow-auto">${diagram}</pre>
+                  <div class="py-4 space-y-0">
+                    <p class="text-xs text-zinc-500 mb-4 text-center">Workflow Steps</p>
+                    <div class="space-y-0">${stepsHtml}</div>
                   </div>
                 `;
               }

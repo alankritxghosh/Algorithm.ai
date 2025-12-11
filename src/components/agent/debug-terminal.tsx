@@ -16,11 +16,10 @@ import {
   CheckCircle2,
   Wrench,
   RefreshCw,
-  Terminal,
   XCircle,
   Sparkles
 } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
+import { generateId } from "@/lib/hooks/use-mounted";
 
 interface DebugTerminalProps {
   agent: AgentBuild;
@@ -57,7 +56,7 @@ export function DebugTerminal({ agent }: DebugTerminalProps) {
     if (!input.trim() || isProcessing) return;
 
     const userMessage: DebugMessage = {
-      id: `msg-${Date.now()}`,
+      id: generateId("user"),
       role: "user",
       content: input,
       timestamp: new Date(),
@@ -83,7 +82,7 @@ export function DebugTerminal({ agent }: DebugTerminalProps) {
 
       if (result.analysis) {
         const analysisMessage: DebugMessage = {
-          id: `msg-${Date.now()}-analysis`,
+          id: generateId("analysis"),
           role: "assistant",
           content: result.analysis,
           timestamp: new Date(),
@@ -94,7 +93,7 @@ export function DebugTerminal({ agent }: DebugTerminalProps) {
 
       if (result.suggestedFix) {
         const fixMessage: DebugMessage = {
-          id: `msg-${Date.now()}-fix`,
+          id: generateId("fix"),
           role: "assistant",
           content: `**Suggested Fix:**\n\n${result.suggestedFix.description}\n\nWould you like me to apply this fix?`,
           timestamp: new Date(),
@@ -105,7 +104,7 @@ export function DebugTerminal({ agent }: DebugTerminalProps) {
 
     } catch (error) {
       const errorMessage: DebugMessage = {
-        id: `msg-${Date.now()}-error`,
+        id: generateId("error"),
         role: "system",
         content: `Error analyzing issue: ${error instanceof Error ? error.message : "Unknown error"}`,
         timestamp: new Date(),
@@ -136,13 +135,13 @@ export function DebugTerminal({ agent }: DebugTerminalProps) {
       if (result.success && result.newCode) {
         // Update the code and version
         updateBuildCode(agent.id, result.newCode);
-        const currentVersion = agent.version.split(".");
+        const currentVersion = agent.version?.split(".") || ["1", "0", "0"];
         const newPatch = parseInt(currentVersion[2] || "0") + 1;
         const newVersion = `${currentVersion[0]}.${currentVersion[1]}.${newPatch}`;
         updateBuildVersion(agent.id, newVersion);
 
         const successMessage: DebugMessage = {
-          id: `msg-${Date.now()}-success`,
+          id: generateId("success"),
           role: "system",
           content: `✅ Hotfix applied successfully! Agent updated to v${newVersion}`,
           timestamp: new Date(),
@@ -155,7 +154,7 @@ export function DebugTerminal({ agent }: DebugTerminalProps) {
 
     } catch (error) {
       const errorMessage: DebugMessage = {
-        id: `msg-${Date.now()}-fix-error`,
+        id: generateId("fix-error"),
         role: "system",
         content: `Failed to apply fix: ${error instanceof Error ? error.message : "Unknown error"}`,
         timestamp: new Date(),
@@ -269,67 +268,59 @@ export function DebugTerminal({ agent }: DebugTerminalProps) {
               </div>
             )}
 
-            <AnimatePresence>
-              {messages.map((msg) => (
-                <motion.div
-                  key={msg.id}
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
+            {messages.map((msg) => (
+              <div
+                key={msg.id}
+                className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"} transition-opacity duration-200`}
+              >
+                <div
+                  className={`max-w-[85%] rounded-lg px-4 py-3 ${
+                    msg.role === "user"
+                      ? "bg-purple-600 text-white"
+                      : msg.type === "error"
+                      ? "bg-red-950 border border-red-900 text-red-200"
+                      : msg.type === "fix"
+                      ? "bg-green-950 border border-green-900 text-green-200"
+                      : "bg-zinc-800 text-zinc-100"
+                  }`}
                 >
-                  <div
-                    className={`max-w-[85%] rounded-lg px-4 py-3 ${
-                      msg.role === "user"
-                        ? "bg-purple-600 text-white"
-                        : msg.type === "error"
-                        ? "bg-red-950 border border-red-900 text-red-200"
-                        : msg.type === "fix"
-                        ? "bg-green-950 border border-green-900 text-green-200"
-                        : "bg-zinc-800 text-zinc-100"
-                    }`}
-                  >
-                    <p className="text-sm whitespace-pre-wrap">{msg.content}</p>
-                    <p className="text-xs opacity-60 mt-2">
-                      {msg.timestamp.toLocaleTimeString()}
-                    </p>
-                    
-                    {/* Apply Fix Button */}
-                    {msg.type === "fix" && msg.role === "assistant" && (
-                      <Button
-                        onClick={handleApplyFix}
-                        disabled={isApplyingFix}
-                        size="sm"
-                        className="mt-3 bg-green-600 hover:bg-green-700"
-                      >
-                        {isApplyingFix ? (
-                          <>
-                            <Loader2 className="h-3 w-3 mr-2 animate-spin" />
-                            Applying...
-                          </>
-                        ) : (
-                          <>
-                            <RefreshCw className="h-3 w-3 mr-2" />
-                            Apply Fix
-                          </>
-                        )}
-                      </Button>
-                    )}
-                  </div>
-                </motion.div>
-              ))}
-            </AnimatePresence>
+                  <p className="text-sm whitespace-pre-wrap">{msg.content}</p>
+                  <p className="text-xs opacity-60 mt-2">
+                    {msg.timestamp.toLocaleTimeString()}
+                  </p>
+                  
+                  {/* Apply Fix Button */}
+                  {msg.type === "fix" && msg.role === "assistant" && (
+                    <Button
+                      onClick={handleApplyFix}
+                      disabled={isApplyingFix}
+                      size="sm"
+                      className="mt-3 bg-green-600 hover:bg-green-700"
+                    >
+                      {isApplyingFix ? (
+                        <>
+                          <Loader2 className="h-3 w-3 mr-2 animate-spin" />
+                          Applying...
+                        </>
+                      ) : (
+                        <>
+                          <RefreshCw className="h-3 w-3 mr-2" />
+                          Apply Fix
+                        </>
+                      )}
+                    </Button>
+                  )}
+                </div>
+              </div>
+            ))}
 
             {isProcessing && (
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                className="flex justify-start"
-              >
+              <div className="flex justify-start">
                 <div className="bg-zinc-800 rounded-lg px-4 py-3 flex items-center gap-2">
                   <Loader2 className="h-4 w-4 text-purple-400 animate-spin" />
                   <span className="text-sm text-zinc-400">Analyzing...</span>
                 </div>
-              </motion.div>
+              </div>
             )}
           </div>
         </ScrollArea>

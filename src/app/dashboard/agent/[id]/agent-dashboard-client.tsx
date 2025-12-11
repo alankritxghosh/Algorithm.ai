@@ -12,14 +12,14 @@ import {
   GitBranch, 
   Bug, 
   Activity,
-  CheckCircle2,
   XCircle,
-  Clock
+  Clock,
+  Loader2
 } from "lucide-react";
 import { Playground } from "@/components/agent/playground";
 import { WorkflowVisualizer } from "@/components/agent/workflow-visualizer";
 import { DebugTerminal } from "@/components/agent/debug-terminal";
-import { motion, AnimatePresence } from "framer-motion";
+import { useMounted } from "@/lib/hooks/use-mounted";
 
 type TabType = "playground" | "workflow" | "debug";
 
@@ -38,8 +38,18 @@ export function AgentDashboardClient({
   const agentId = resolvedParams.id;
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<TabType>("playground");
+  const mounted = useMounted();
   
   const agent = useBuildStore((state) => state.getBuild(agentId));
+
+  // Show loading state during hydration
+  if (!mounted) {
+    return (
+      <div className="h-screen flex items-center justify-center bg-zinc-950">
+        <Loader2 className="h-8 w-8 text-zinc-400 animate-spin" />
+      </div>
+    );
+  }
 
   if (!agent) {
     return (
@@ -74,6 +84,15 @@ export function AgentDashboardClient({
       </div>
     );
   }
+  
+  // Ensure manifest has type field (backwards compatibility)
+  const agentWithDefaults = {
+    ...agent,
+    manifest: {
+      ...agent.manifest,
+      type: agent.manifest?.type || "automation",
+    },
+  };
 
   return (
     <div className="h-screen flex flex-col bg-zinc-950">
@@ -105,8 +124,8 @@ export function AgentDashboardClient({
                 </Badge>
               </div>
               <p className="text-sm text-zinc-400 mt-1">
-                {agent.manifest.type === "chat" ? "Chat Agent" : "Automation Agent"} • 
-                {agent.nodes.length} nodes • 
+                {agentWithDefaults.manifest.type === "chat" ? "Chat Agent" : "Automation Agent"} • 
+                {agent.nodes?.length || 0} nodes • 
                 Deployed {agent.deployedAt ? new Date(agent.deployedAt).toLocaleDateString() : "recently"}
               </p>
             </div>
@@ -136,43 +155,23 @@ export function AgentDashboardClient({
 
       {/* Main Content */}
       <div className="flex-1 overflow-hidden">
-        <AnimatePresence mode="wait">
-          {activeTab === "playground" && (
-            <motion.div
-              key="playground"
-              initial={{ opacity: 0, x: -20 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: 20 }}
-              className="h-full"
-            >
-              <Playground agent={agent} />
-            </motion.div>
-          )}
-          
-          {activeTab === "workflow" && (
-            <motion.div
-              key="workflow"
-              initial={{ opacity: 0, x: -20 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: 20 }}
-              className="h-full"
-            >
-              <WorkflowVisualizer agent={agent} />
-            </motion.div>
-          )}
-          
-          {activeTab === "debug" && (
-            <motion.div
-              key="debug"
-              initial={{ opacity: 0, x: -20 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: 20 }}
-              className="h-full"
-            >
-              <DebugTerminal agent={agent} />
-            </motion.div>
-          )}
-        </AnimatePresence>
+        {activeTab === "playground" && (
+          <div className="h-full transition-opacity duration-150">
+            <Playground agent={agentWithDefaults} />
+          </div>
+        )}
+        
+        {activeTab === "workflow" && (
+          <div className="h-full transition-opacity duration-150">
+            <WorkflowVisualizer agent={agentWithDefaults} />
+          </div>
+        )}
+        
+        {activeTab === "debug" && (
+          <div className="h-full transition-opacity duration-150">
+            <DebugTerminal agent={agentWithDefaults} />
+          </div>
+        )}
       </div>
     </div>
   );

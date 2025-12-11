@@ -52,5 +52,11 @@ IMPORTANT: Your response must be valid JSON in this exact format:
   "mermaidDiagram": "graph TD\\n  A[Start] --> B[...]"
 }
 
-The Mermaid diagram should use proper syntax and be complete.`;
+CRITICAL MERMAID RULES:
+- Use ONLY simple alphanumeric labels in square brackets
+- NO parentheses, commas, or special characters in node labels
+- Use short labels like [Process Email] not [Process Email (from Gmail, Outlook)]
+- If you need details, put them in separate nodes connected by arrows
+- Example: A[Receive Input] --> B[Process Data] --> C[Send Response]
+- Keep labels under 30 characters each`;
 

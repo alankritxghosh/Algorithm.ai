@@ -17,7 +17,7 @@ import {
   MessageSquare,
   Zap
 } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
+import { useMounted, generateId } from "@/lib/hooks/use-mounted";
 
 interface PlaygroundProps {
   agent: AgentBuild;
@@ -38,7 +38,19 @@ interface ChatMessage {
 }
 
 export function Playground({ agent }: PlaygroundProps) {
-  const isChat = agent.manifest.type === "chat";
+  const mounted = useMounted();
+  
+  // Default to "automation" if type is not set (backwards compatibility)
+  const agentType = agent.manifest?.type || "automation";
+  const isChat = agentType === "chat";
+  
+  if (!mounted) {
+    return (
+      <div className="h-full flex items-center justify-center">
+        <Loader2 className="h-8 w-8 text-zinc-400 animate-spin" />
+      </div>
+    );
+  }
   
   if (isChat) {
     return <ChatPlayground agent={agent} />;
@@ -66,7 +78,7 @@ function ChatPlayground({ agent }: PlaygroundProps) {
     if (!input.trim() || isLoading) return;
 
     const userMessage: ChatMessage = {
-      id: `msg-${Date.now()}`,
+      id: generateId("user"),
       role: "user",
       content: input,
       timestamp: new Date(),
@@ -87,7 +99,7 @@ function ChatPlayground({ agent }: PlaygroundProps) {
       const result = await response.json();
 
       const assistantMessage: ChatMessage = {
-        id: `msg-${Date.now()}-response`,
+        id: generateId("assistant"),
         role: "assistant",
         content: result.success 
           ? (result.output?.response || result.output?.data?.message || JSON.stringify(result.output))
@@ -100,7 +112,7 @@ function ChatPlayground({ agent }: PlaygroundProps) {
       setMessages((prev) => [
         ...prev,
         {
-          id: `msg-${Date.now()}-error`,
+          id: generateId("error"),
           role: "assistant",
           content: `Error: ${error instanceof Error ? error.message : "Failed to execute"}`,
           timestamp: new Date(),
@@ -128,40 +140,32 @@ function ChatPlayground({ agent }: PlaygroundProps) {
             </div>
           )}
           
-          <AnimatePresence>
-            {messages.map((msg) => (
-              <motion.div
-                key={msg.id}
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
+          {messages.map((msg) => (
+            <div
+              key={msg.id}
+              className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"} transition-opacity duration-200`}
+            >
+              <div
+                className={`max-w-[80%] rounded-lg px-4 py-3 ${
+                  msg.role === "user"
+                    ? "bg-blue-600 text-white"
+                    : "bg-zinc-800 text-zinc-100"
+                }`}
               >
-                <div
-                  className={`max-w-[80%] rounded-lg px-4 py-3 ${
-                    msg.role === "user"
-                      ? "bg-blue-600 text-white"
-                      : "bg-zinc-800 text-zinc-100"
-                  }`}
-                >
-                  <p className="text-sm whitespace-pre-wrap">{msg.content}</p>
-                  <p className="text-xs opacity-60 mt-1">
-                    {msg.timestamp.toLocaleTimeString()}
-                  </p>
-                </div>
-              </motion.div>
-            ))}
-          </AnimatePresence>
+                <p className="text-sm whitespace-pre-wrap">{msg.content}</p>
+                <p className="text-xs opacity-60 mt-1">
+                  {msg.timestamp.toLocaleTimeString()}
+                </p>
+              </div>
+            </div>
+          ))}
           
           {isLoading && (
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              className="flex justify-start"
-            >
+            <div className="flex justify-start">
               <div className="bg-zinc-800 rounded-lg px-4 py-3">
                 <Loader2 className="h-5 w-5 text-zinc-400 animate-spin" />
               </div>
-            </motion.div>
+            </div>
           )}
         </div>
       </ScrollArea>
@@ -208,7 +212,7 @@ function AutomationPlayground({ agent }: PlaygroundProps) {
     setLastResult(null);
     
     const startLog: ExecutionLog = {
-      id: `log-${Date.now()}`,
+      id: generateId("log-start"),
       timestamp: new Date(),
       type: "info",
       message: "Starting agent execution...",
@@ -217,7 +221,7 @@ function AutomationPlayground({ agent }: PlaygroundProps) {
 
     try {
       const inputLog: ExecutionLog = {
-        id: `log-${Date.now()}-input`,
+        id: generateId("log-input"),
         timestamp: new Date(),
         type: "input",
         message: `Input: ${JSON.stringify(inputs, null, 2)}`,
@@ -234,7 +238,7 @@ function AutomationPlayground({ agent }: PlaygroundProps) {
       setLastResult(result);
 
       const outputLog: ExecutionLog = {
-        id: `log-${Date.now()}-output`,
+        id: generateId("log-output"),
         timestamp: new Date(),
         type: result.success ? "output" : "error",
         message: result.success 
@@ -245,7 +249,7 @@ function AutomationPlayground({ agent }: PlaygroundProps) {
 
     } catch (error) {
       const errorLog: ExecutionLog = {
-        id: `log-${Date.now()}-error`,
+        id: generateId("log-error"),
         timestamp: new Date(),
         type: "error",
         message: `Execution failed: ${error instanceof Error ? error.message : "Unknown error"}`,
@@ -348,11 +352,7 @@ function AutomationPlayground({ agent }: PlaygroundProps) {
 
           {/* Result Badge */}
           {lastResult && (
-            <motion.div
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="mt-4"
-            >
+            <div className="mt-4 transition-opacity duration-200">
               <Card className={`p-4 ${lastResult.success ? "bg-green-950/50 border-green-800" : "bg-red-950/50 border-red-800"}`}>
                 <div className="flex items-center gap-2">
                   {lastResult.success ? (
@@ -365,7 +365,7 @@ function AutomationPlayground({ agent }: PlaygroundProps) {
                   </span>
                 </div>
               </Card>
-            </motion.div>
+            </div>
           )}
         </div>
       </div>
