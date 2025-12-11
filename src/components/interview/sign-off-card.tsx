@@ -13,8 +13,13 @@ import mermaid from "mermaid";
 import { generateId, useMounted } from "@/lib/hooks/use-mounted";
 
 export function SignOffCard() {
+  // ALL hooks must be declared first, before any conditional returns
   const mounted = useMounted();
   const manifest = useInterviewStore((state) => state.manifest);
+  const setPhase = useInterviewStore((state) => state.setPhase);
+  const router = useRouter();
+  const conversationId = useInterviewStore((state) => state.conversationId);
+  const createBuild = useBuildStore((state) => state.createBuild);
   const [isBuilding, setIsBuilding] = useState(false);
   const [isComplete, setIsComplete] = useState(false);
   const [isGenerating, setIsGenerating] = useState(true);
@@ -25,26 +30,8 @@ export function SignOffCard() {
     mermaidDiagram: string;
   } | null>(null);
   const mermaidRef = useRef<HTMLDivElement>(null);
-  const setPhase = useInterviewStore((state) => state.setPhase);
-  
-  // Show loading state during hydration to prevent mismatch
-  if (!mounted) {
-    return (
-      <div className="h-full flex items-center justify-center p-6">
-        <Card className="bg-zinc-900 border-zinc-800 p-8 max-w-md w-full text-center">
-          <Loader2 className="h-12 w-12 text-zinc-400 mx-auto mb-4 animate-spin" />
-          <h2 className="text-xl font-semibold text-zinc-100 mb-2">
-            Loading
-          </h2>
-          <p className="text-sm text-zinc-400">
-            Preparing sign-off...
-          </p>
-        </Card>
-      </div>
-    );
-  }
 
-  // Generate architect summary when component mounts
+  // useEffect must be called on every render (before any early returns)
   useEffect(() => {
     const generateSummary = async () => {
       setIsGenerating(true);
@@ -115,9 +102,23 @@ export function SignOffCard() {
     generateSummary();
   }, [manifest]);
 
-  const router = useRouter();
-  const conversationId = useInterviewStore((state) => state.conversationId);
-  const createBuild = useBuildStore((state) => state.createBuild);
+  // Show loading state during hydration to prevent mismatch
+  // This MUST come after all hooks are declared
+  if (!mounted) {
+    return (
+      <div className="h-full flex items-center justify-center p-6">
+        <Card className="bg-zinc-900 border-zinc-800 p-8 max-w-md w-full text-center">
+          <Loader2 className="h-12 w-12 text-zinc-400 mx-auto mb-4 animate-spin" />
+          <h2 className="text-xl font-semibold text-zinc-100 mb-2">
+            Loading
+          </h2>
+          <p className="text-sm text-zinc-400">
+            Preparing sign-off...
+          </p>
+        </Card>
+      </div>
+    );
+  }
 
   const handleAuthorizeBuild = async () => {
     setIsBuilding(true);
