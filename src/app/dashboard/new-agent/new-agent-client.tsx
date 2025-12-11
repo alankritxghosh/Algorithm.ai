@@ -7,8 +7,11 @@ import { ConversationSidebar } from "@/components/conversation/conversation-side
 import { useInterviewStore } from "@/lib/store/interview-store";
 import { useConversationStore } from "@/lib/store/conversation-store";
 import { useState, useEffect } from "react";
+import { useMounted } from "@/lib/hooks/use-mounted";
+import { Loader2 } from "lucide-react";
 
 export function NewAgentClient() {
+  const mounted = useMounted();
   const currentPhase = useInterviewStore((state) => state.currentPhase);
   const conversationId = useInterviewStore((state) => state.conversationId);
   const setConversationId = useInterviewStore((state) => state.setConversationId);
@@ -36,6 +39,15 @@ export function NewAgentClient() {
     loadFromHistory(id);
     setConversationId(id);
   };
+
+  // Show loading state during hydration to prevent mismatch
+  if (!mounted) {
+    return (
+      <div className="h-screen flex items-center justify-center bg-zinc-950">
+        <Loader2 className="h-8 w-8 text-zinc-400 animate-spin" />
+      </div>
+    );
+  }
 
   return (
     <div className="h-screen flex flex-col">

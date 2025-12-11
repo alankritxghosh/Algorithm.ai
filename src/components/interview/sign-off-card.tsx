@@ -10,9 +10,10 @@ import { CheckCircle2, FileText, Workflow, Loader2 } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import mermaid from "mermaid";
-import { generateId } from "@/lib/hooks/use-mounted";
+import { generateId, useMounted } from "@/lib/hooks/use-mounted";
 
 export function SignOffCard() {
+  const mounted = useMounted();
   const manifest = useInterviewStore((state) => state.manifest);
   const [isBuilding, setIsBuilding] = useState(false);
   const [isComplete, setIsComplete] = useState(false);
@@ -25,6 +26,23 @@ export function SignOffCard() {
   } | null>(null);
   const mermaidRef = useRef<HTMLDivElement>(null);
   const setPhase = useInterviewStore((state) => state.setPhase);
+  
+  // Show loading state during hydration to prevent mismatch
+  if (!mounted) {
+    return (
+      <div className="h-full flex items-center justify-center p-6">
+        <Card className="bg-zinc-900 border-zinc-800 p-8 max-w-md w-full text-center">
+          <Loader2 className="h-12 w-12 text-zinc-400 mx-auto mb-4 animate-spin" />
+          <h2 className="text-xl font-semibold text-zinc-100 mb-2">
+            Loading
+          </h2>
+          <p className="text-sm text-zinc-400">
+            Preparing sign-off...
+          </p>
+        </Card>
+      </div>
+    );
+  }
 
   // Generate architect summary when component mounts
   useEffect(() => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, use } from "react";
+import { useEffect, use } from "react";
 import { useBuildStore } from "@/lib/store/build-store";
 import { useRouter } from "next/navigation";
 import { BuildProgress } from "@/components/build/build-progress";
@@ -9,8 +9,9 @@ import { BuildLogs } from "@/components/build/build-logs";
 import { AgentConfig } from "@/components/build/agent-config";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { ArrowLeft, CheckCircle2, XCircle, Rocket } from "lucide-react";
+import { ArrowLeft, CheckCircle2, XCircle, Rocket, Loader2 } from "lucide-react";
 import { startBuildProcess } from "@/lib/utils/build-processor";
+import { useMounted } from "@/lib/hooks/use-mounted";
 
 export function BuildViewClient({
   params,
@@ -20,6 +21,7 @@ export function BuildViewClient({
   const resolvedParams = use(params);
   const buildId = resolvedParams.id;
   const router = useRouter();
+  const mounted = useMounted();
   const build = useBuildStore((state) =>
     buildId ? state.getBuild(buildId) : null
   );
@@ -44,9 +46,18 @@ export function BuildViewClient({
     }
   }, [buildId, build, updateBuildState, addBuildLog, updateBuildCode, updateBuildWorkflow, updateBuildNodes, markDeployed]);
 
+  // Show loading state during hydration to prevent mismatch
+  if (!mounted) {
+    return (
+      <div className="h-screen flex items-center justify-center bg-zinc-950">
+        <Loader2 className="h-8 w-8 text-zinc-400 animate-spin" />
+      </div>
+    );
+  }
+
   if (!build) {
     return (
-      <div className="h-screen flex items-center justify-center">
+      <div className="h-screen flex items-center justify-center bg-zinc-950">
         <Card className="bg-zinc-900 border-zinc-800 p-8">
           <p className="text-zinc-400">Build not found</p>
           <Button
