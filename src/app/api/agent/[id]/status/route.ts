@@ -203,8 +203,9 @@ function extractEventAttributes(event: Record<string, unknown>): Record<string, 
 
 /**
  * Generate mock narrative for development/testing
+ * Note: Not exported to avoid Next.js route validation errors
  */
-export function generateMockNarrative(workflowId: string): WorkflowNarrative {
+function generateMockNarrative(workflowId: string): WorkflowNarrative {
   const steps = [
     { id: "fetch-data", name: "Fetch Data", status: "completed" as const },
     { id: "process-data", name: "Process Data", status: "completed" as const },
