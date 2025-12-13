@@ -42,7 +42,8 @@ export interface AgentNode {
     description?: string;
     code?: string;
     integration?: string;
-    config?: Record<string, any>;
+    // 🔴 FIXED: any -> unknown
+    config?: Record<string, unknown>;
   };
 }
 
@@ -72,24 +73,31 @@ export interface ProjectManifest {
 
 /**
  * Input field definition for automation agents
+ * 
+ * 🔴 SCHEMA PATCH: default changed from 'any' to 'unknown'
  */
 export interface ManifestInput {
   name: string;
   type: "string" | "number" | "boolean" | "json";
   required: boolean;
   description?: string;
-  default?: any;
+  // 🔴 FIXED: Changed from 'any' to 'unknown' for type safety
+  default?: unknown;
 }
 
 /**
  * Zod Schema for ManifestInput validation
+ * 
+ * 🔴 SCHEMA PATCH: z.any() replaced with z.unknown()
  */
 export const ManifestInputSchema = z.object({
   name: z.string(),
   type: z.enum(["string", "number", "boolean", "json"]),
   required: z.boolean(),
   description: z.string().optional(),
-  default: z.any().optional(),
+  // 🔴 FIXED: z.any() -> z.unknown() for strict type safety
+  // If we need specific types, use: z.union([z.string(), z.number(), z.boolean(), z.record(z.string())])
+  default: z.unknown().optional(),
 });
 
 /**
@@ -153,13 +161,16 @@ export interface BuildLog {
 
 /**
  * Execution record - tracks each run of an agent
+ * 
+ * 🔴 SCHEMA PATCH: any -> unknown for strict typing
  */
 export interface Execution {
   id: string;
   agentId: string;
   status: "running" | "success" | "failed";
-  input: Record<string, any>;
-  output?: Record<string, any>;
+  // 🔴 FIXED: any -> unknown
+  input: Record<string, unknown>;
+  output?: Record<string, unknown>;
   error?: string;
   startedAt: Date;
   completedAt?: Date;
@@ -168,14 +179,17 @@ export interface Execution {
 
 /**
  * Execution log - detailed step-by-step logs for an execution
+ * 
+ * 🔴 SCHEMA PATCH: any -> unknown for strict typing
  */
 export interface ExecutionLog {
   id: string;
   executionId: string;
   nodeId: string;
   status: "pending" | "running" | "success" | "failed";
-  input?: Record<string, any>;
-  output?: Record<string, any>;
+  // 🔴 FIXED: any -> unknown
+  input?: Record<string, unknown>;
+  output?: Record<string, unknown>;
   error?: string;
   timestamp: Date;
   durationMs?: number;
@@ -183,11 +197,14 @@ export interface ExecutionLog {
 
 /**
  * Gauntlet Test Case - synthetic test for QA
+ * 
+ * 🔴 SCHEMA PATCH: any -> unknown for strict typing
  */
 export interface GauntletTestCase {
   id: string;
   name: string;
-  input: Record<string, any>;
+  // 🔴 FIXED: any -> unknown
+  input: Record<string, unknown>;
   expectedBehavior: string;
   passed?: boolean;
   error?: string;
@@ -292,10 +309,13 @@ export interface AgentCredentialConfig {
 
 /**
  * Result from an integration execution
+ * 
+ * 🔴 SCHEMA PATCH: any -> unknown for strict typing
  */
 export interface IntegrationResult {
   success: boolean;
-  data?: any;
+  // 🔴 FIXED: any -> unknown
+  data?: unknown;
   error?: string;
   metadata?: {
     duration: number;
