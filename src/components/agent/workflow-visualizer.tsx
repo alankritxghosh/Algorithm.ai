@@ -26,8 +26,12 @@ import {
   GitBranch, 
   CheckCircle2,
   XCircle,
-  Code2
+  Code2,
+  Key,
+  AlertCircle,
 } from "lucide-react";
+import { useCredentialStore } from "@/lib/store/credential-store";
+import { CredentialStatus } from "@/components/agent/integration-badge";
 
 interface WorkflowVisualizerProps {
   agent: AgentBuild;
@@ -60,6 +64,9 @@ function TriggerNode({ data, selected }: NodeProps) {
 function ActionNode({ data, selected }: NodeProps) {
   const hasExecution = data.executionStatus !== undefined;
   const isSuccess = data.executionStatus === "success";
+  const hasIntegration = !!data.integration;
+  const hasCredentialFor = useCredentialStore((state) => state.hasCredentialFor);
+  const credentialConfigured = hasIntegration ? hasCredentialFor(data.integration) : false;
   
   return (
     <div className={`
@@ -80,6 +87,21 @@ function ActionNode({ data, selected }: NodeProps) {
           ) : (
             <div className="h-5 w-5 rounded-full bg-red-500 flex items-center justify-center">
               <XCircle className="h-3 w-3 text-white" />
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Integration Credential Status */}
+      {hasIntegration && !hasExecution && (
+        <div className="absolute -top-2 -left-2">
+          {credentialConfigured ? (
+            <div className="h-5 w-5 rounded-full bg-green-600 flex items-center justify-center" title="Credentials configured">
+              <Key className="h-3 w-3 text-white" />
+            </div>
+          ) : (
+            <div className="h-5 w-5 rounded-full bg-yellow-600 flex items-center justify-center" title="Credentials needed">
+              <AlertCircle className="h-3 w-3 text-white" />
             </div>
           )}
         </div>
@@ -302,6 +324,22 @@ export function WorkflowVisualizer({ agent }: WorkflowVisualizerProps) {
                   <Badge variant="outline" className="mt-1 border-zinc-700">
                     {selectedNode.data.integration}
                   </Badge>
+                </div>
+              )}
+
+              {/* Credential Status */}
+              {selectedNode.data.integration && (
+                <div>
+                  <label className="text-xs text-zinc-500 uppercase tracking-wider">Credentials</label>
+                  <CredentialStatus
+                    integration={selectedNode.data.integration}
+                    nodeId={selectedNode.id}
+                    agentId={agent.id}
+                    onConfigure={() => {
+                      // Navigate to integrations tab - handled by parent
+                      closeInspector();
+                    }}
+                  />
                 </div>
               )}
 

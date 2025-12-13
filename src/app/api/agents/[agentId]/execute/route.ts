@@ -1,11 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
+import { IntegrationExecutor } from "@/lib/integrations/executor";
+import { matchIntegrationType } from "@/lib/integrations/registry";
+import type { CredentialData, IntegrationType, NodeCredentialBinding } from "@/lib/types/agent-schema";
 
 /**
  * Agent Execution API
  * POST /api/agents/[agentId]/execute
  * 
  * Executes the agent with provided input and returns the result.
- * For MVP, this simulates execution since we're not running actual code.
+ * Supports real integration execution when credentials are provided.
  */
 export async function POST(
   request: NextRequest,
@@ -16,30 +19,57 @@ export async function POST(
   try {
     const { agentId } = await params;
     const body = await request.json();
-    const { input } = body;
+    const { input, credentials, bindings, integrationAction } = body;
 
-    // Log execution start
-    console.log(`[Agent ${agentId}] Execution started`, { input });
+    // Log execution start (without sensitive data)
+    console.log(`[Agent ${agentId}] Execution started`, { 
+      hasInput: !!input,
+      hasCredentials: !!credentials,
+      hasBindings: !!bindings,
+      integrationAction: integrationAction?.type,
+    });
 
-    // Simulate processing delay (1-3 seconds)
+    // Check if this is a real integration execution
+    if (credentials && integrationAction) {
+      const result = await executeWithIntegration(
+        integrationAction.type as IntegrationType,
+        credentials,
+        integrationAction.action,
+        integrationAction.params || input
+      );
+
+      const duration = Date.now() - startTime;
+      console.log(`[Agent ${agentId}] Integration execution completed in ${duration}ms`);
+
+      return NextResponse.json({
+        success: result.success,
+        output: result.data,
+        error: result.error,
+        executionId: `exec-${Date.now()}`,
+        duration,
+        mode: "integration",
+      });
+    }
+
+    // Fallback: Simulate processing delay (1-3 seconds)
     await new Promise((resolve) => 
       setTimeout(resolve, 1000 + Math.random() * 2000)
     );
 
-    // For MVP: Simulate agent response based on input
-    // In production, this would actually execute the agent code
+    // Simulate agent response based on input
     const output = simulateAgentExecution(agentId, input);
 
     const duration = Date.now() - startTime;
 
     // Log execution complete
-    console.log(`[Agent ${agentId}] Execution completed in ${duration}ms`, { output });
+    console.log(`[Agent ${agentId}] Execution completed in ${duration}ms`);
 
     return NextResponse.json({
       success: true,
       output,
       executionId: `exec-${Date.now()}`,
       duration,
+      mode: "simulation",
     });
 
   } catch (error) {
@@ -53,6 +83,19 @@ export async function POST(
       duration,
     }, { status: 500 });
   }
+}
+
+/**
+ * Execute an action using real integration credentials
+ */
+async function executeWithIntegration(
+  type: IntegrationType,
+  credentials: CredentialData,
+  action: string,
+  params: Record<string, any>
+) {
+  const executor = new IntegrationExecutor();
+  return executor.execute(type, credentials, action, params);
 }
 
 /**

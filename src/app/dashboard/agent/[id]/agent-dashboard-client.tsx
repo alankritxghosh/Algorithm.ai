@@ -14,18 +14,21 @@ import {
   Activity,
   XCircle,
   Clock,
-  Loader2
+  Loader2,
+  Key,
 } from "lucide-react";
 import { Playground } from "@/components/agent/playground";
 import { WorkflowVisualizer } from "@/components/agent/workflow-visualizer";
 import { DebugTerminal } from "@/components/agent/debug-terminal";
+import { CredentialManager } from "@/components/agent/credential-manager";
 import { useMounted } from "@/lib/hooks/use-mounted";
 
-type TabType = "playground" | "workflow" | "debug";
+type TabType = "playground" | "workflow" | "integrations" | "debug";
 
 const tabs: { id: TabType; label: string; icon: React.ReactNode }[] = [
   { id: "playground", label: "Playground", icon: <Play className="h-4 w-4" /> },
   { id: "workflow", label: "Workflow", icon: <GitBranch className="h-4 w-4" /> },
+  { id: "integrations", label: "Integrations", icon: <Key className="h-4 w-4" /> },
   { id: "debug", label: "Debug & Fix", icon: <Bug className="h-4 w-4" /> },
 ];
 
@@ -164,6 +167,12 @@ export function AgentDashboardClient({
         {activeTab === "workflow" && (
           <div className="h-full transition-opacity duration-150">
             <WorkflowVisualizer agent={agentWithDefaults} />
+          </div>
+        )}
+
+        {activeTab === "integrations" && (
+          <div className="h-full transition-opacity duration-150 p-6">
+            <CredentialManager agent={agentWithDefaults} />
           </div>
         )}
         

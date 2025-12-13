@@ -203,6 +203,106 @@ export interface GauntletResult {
   finalCode?: string;
 }
 
+// ============================================================================
+// CREDENTIAL & INTEGRATION TYPES
+// ============================================================================
+
+/**
+ * Supported integration types for credential management
+ */
+export type IntegrationType =
+  | "openai"
+  | "anthropic"
+  | "gemini"
+  | "slack"
+  | "gmail"
+  | "notion"
+  | "google_sheets"
+  | "custom_http";
+
+/**
+ * Integration field definition for dynamic forms
+ */
+export interface IntegrationField {
+  key: string;
+  label: string;
+  type: "text" | "password" | "url" | "select";
+  placeholder?: string;
+  options?: { value: string; label: string }[];
+}
+
+/**
+ * Integration metadata - defines what a service needs
+ */
+export interface IntegrationDefinition {
+  type: IntegrationType;
+  name: string;
+  description: string;
+  icon?: string;
+  requiredFields: IntegrationField[];
+  optionalFields?: IntegrationField[];
+  docsUrl?: string;
+}
+
+/**
+ * Stored credential (encrypted at rest)
+ */
+export interface IntegrationCredential {
+  id: string;
+  type: IntegrationType;
+  name: string;
+  encryptedData: string;
+  lastUsed?: Date;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/**
+ * Decrypted credential data (never persisted directly)
+ */
+export interface CredentialData {
+  apiKey?: string;
+  apiSecret?: string;
+  baseUrl?: string;
+  webhookUrl?: string;
+  accessToken?: string;
+  refreshToken?: string;
+  defaultChannel?: string;
+  headerName?: string;
+  [key: string]: string | undefined;
+}
+
+/**
+ * Binds a credential to a specific workflow node
+ */
+export interface NodeCredentialBinding {
+  nodeId: string;
+  credentialId: string;
+  integrationName: string;
+}
+
+/**
+ * Agent-level credential configuration
+ */
+export interface AgentCredentialConfig {
+  agentId: string;
+  bindings: NodeCredentialBinding[];
+  updatedAt: Date;
+}
+
+/**
+ * Result from an integration execution
+ */
+export interface IntegrationResult {
+  success: boolean;
+  data?: any;
+  error?: string;
+  metadata?: {
+    duration: number;
+    timestamp: Date;
+  };
+}
+
 /**
  * Initial empty manifest
  */
