@@ -2,7 +2,7 @@
 
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import type { AgentBuild, BuildState, BuildLog, AgentNode, AgentEdge } from "@/lib/types/agent-schema";
+import type { AgentBuild, BuildState, BuildLog, AgentNode, AgentEdge, ProjectManifest } from "@/lib/types/agent-schema";
 
 interface BuildStore {
   // State
@@ -21,6 +21,9 @@ interface BuildStore {
   getBuild: (id: string) => AgentBuild | null;
   getBuildByConversation: (conversationId: string) => AgentBuild | null;
   getDeployedAgents: () => AgentBuild[];
+  getAllBuilds: () => AgentBuild[];
+  getBuildsByState: (state: BuildState) => AgentBuild[];
+  updateBuildManifest: (id: string, manifest: ProjectManifest) => void;
   setCurrentBuild: (id: string | null) => void;
   deleteBuild: (id: string) => void;
 }
@@ -185,6 +188,43 @@ export const useBuildStore = create<BuildStore>()(
       getDeployedAgents: () => {
         const state = get();
         return state.builds.filter((b) => b.state === "COMPLETED" && b.deployedAt);
+      },
+
+      // Get all builds sorted by updatedAt (most recent first)
+      getAllBuilds: () => {
+        const state = get();
+        return [...state.builds].sort((a, b) => 
+          new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+        );
+      },
+
+      // Get builds filtered by state
+      getBuildsByState: (buildState) => {
+        const state = get();
+        return state.builds.filter((b) => b.state === buildState);
+      },
+
+      // Update build manifest
+      updateBuildManifest: (id, manifest) => {
+        set((state) => ({
+          builds: state.builds.map((build) =>
+            build.id === id
+              ? {
+                  ...build,
+                  manifest: {
+                    ...build.manifest,
+                    ...manifest,
+                    // Properly merge arrays
+                    integrations: manifest.integrations || build.manifest.integrations,
+                    triggers: manifest.triggers || build.manifest.triggers,
+                    required_capabilities: manifest.required_capabilities || build.manifest.required_capabilities,
+                    inputs: manifest.inputs || build.manifest.inputs,
+                  },
+                  updatedAt: new Date(),
+                }
+              : build
+          ),
+        }));
       },
 
       // Set current build

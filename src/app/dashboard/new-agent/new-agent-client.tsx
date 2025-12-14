@@ -8,10 +8,13 @@ import { useInterviewStore } from "@/lib/store/interview-store";
 import { useConversationStore } from "@/lib/store/conversation-store";
 import { useState, useEffect } from "react";
 import { useMounted } from "@/lib/hooks/use-mounted";
-import { Loader2 } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Loader2, Bot } from "lucide-react";
+import { Button } from "@/components/ui/button";
 
 export function NewAgentClient() {
   const mounted = useMounted();
+  const router = useRouter();
   const currentPhase = useInterviewStore((state) => state.currentPhase);
   const conversationId = useInterviewStore((state) => state.conversationId);
   const setConversationId = useInterviewStore((state) => state.setConversationId);
@@ -53,12 +56,24 @@ export function NewAgentClient() {
     <div className="h-screen flex flex-col">
       {/* Header */}
       <div className="border-b border-zinc-800 bg-zinc-950 px-6 py-4">
-        <h1 className="text-2xl font-semibold text-zinc-100">
-          Build Your AI Agent
-        </h1>
-        <p className="text-sm text-zinc-400 mt-1">
-          Describe your agent through a natural conversation
-        </p>
+        <div className="flex items-center justify-between">
+          <div>
+            <h1 className="text-2xl font-semibold text-zinc-100">
+              Build Your AI Agent
+            </h1>
+            <p className="text-sm text-zinc-400 mt-1">
+              Describe your agent through a natural conversation
+            </p>
+          </div>
+          <Button
+            variant="outline"
+            onClick={() => router.push("/dashboard/agents")}
+            className="border-zinc-700"
+          >
+            <Bot className="h-4 w-4 mr-2" />
+            View All Agents
+          </Button>
+        </div>
       </div>
 
       {/* Main Content - With Sidebar */}

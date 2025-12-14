@@ -16,19 +16,22 @@ import {
   Clock,
   Loader2,
   Key,
+  Edit,
 } from "lucide-react";
 import { Playground } from "@/components/agent/playground";
 import { WorkflowVisualizer } from "@/components/agent/workflow-visualizer";
 import { DebugTerminal } from "@/components/agent/debug-terminal";
 import { CredentialManager } from "@/components/agent/credential-manager";
+import { AgentEditor } from "@/components/agent/agent-editor";
 import { useMounted } from "@/lib/hooks/use-mounted";
 
-type TabType = "playground" | "workflow" | "integrations" | "debug";
+type TabType = "playground" | "workflow" | "integrations" | "edit" | "debug";
 
 const tabs: { id: TabType; label: string; icon: React.ReactNode }[] = [
   { id: "playground", label: "Playground", icon: <Play className="h-4 w-4" /> },
   { id: "workflow", label: "Workflow", icon: <GitBranch className="h-4 w-4" /> },
   { id: "integrations", label: "Integrations", icon: <Key className="h-4 w-4" /> },
+  { id: "edit", label: "Edit", icon: <Edit className="h-4 w-4" /> },
   { id: "debug", label: "Debug & Fix", icon: <Bug className="h-4 w-4" /> },
 ];
 
@@ -63,9 +66,14 @@ export function AgentDashboardClient({
           <p className="text-zinc-400 mb-4">
             This agent doesn't exist or hasn't been deployed yet.
           </p>
-          <Button onClick={() => router.push("/dashboard/new-agent")}>
-            Create New Agent
-          </Button>
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={() => router.push("/dashboard/agents")}>
+              View All Agents
+            </Button>
+            <Button onClick={() => router.push("/dashboard/new-agent")}>
+              Create New Agent
+            </Button>
+          </div>
         </Card>
       </div>
     );
@@ -106,7 +114,7 @@ export function AgentDashboardClient({
             <Button
               variant="ghost"
               size="icon"
-              onClick={() => router.push("/dashboard/new-agent")}
+              onClick={() => router.push("/dashboard/agents")}
             >
               <ArrowLeft className="h-5 w-5" />
             </Button>
@@ -173,6 +181,12 @@ export function AgentDashboardClient({
         {activeTab === "integrations" && (
           <div className="h-full transition-opacity duration-150 p-6">
             <CredentialManager agent={agentWithDefaults} />
+          </div>
+        )}
+
+        {activeTab === "edit" && (
+          <div className="h-full transition-opacity duration-150">
+            <AgentEditor agent={agentWithDefaults} />
           </div>
         )}
         

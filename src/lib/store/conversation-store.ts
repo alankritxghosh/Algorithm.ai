@@ -36,6 +36,8 @@ interface ConversationStore {
   setCurrentConversation: (id: string | null) => void;
   getCurrentConversation: () => Conversation | null;
   updateConversationTitle: (id: string, title: string) => void;
+  addMessageToConversation: (id: string, message: Omit<Message, "id" | "timestamp">) => void;
+  updateConversationManifest: (id: string, manifest: ProjectManifest) => void;
 }
 
 // Helper to generate conversation title from first user message
@@ -148,6 +150,49 @@ export const useConversationStore = create<ConversationStore>()(
         set((state) => ({
           conversations: state.conversations.map((c) =>
             c.id === id ? { ...c, title, updatedAt: new Date() } : c
+          ),
+        }));
+      },
+
+      // Add a message to an existing conversation
+      addMessageToConversation: (id, message) => {
+        const newMessage: Message = {
+          id: `msg-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+          timestamp: new Date(),
+          ...message,
+        };
+
+        set((state) => ({
+          conversations: state.conversations.map((c) =>
+            c.id === id
+              ? {
+                  ...c,
+                  messages: [...c.messages, newMessage],
+                  updatedAt: new Date(),
+                }
+              : c
+          ),
+        }));
+      },
+
+      // Update the manifest stored in a conversation
+      updateConversationManifest: (id, manifest) => {
+        set((state) => ({
+          conversations: state.conversations.map((c) =>
+            c.id === id
+              ? {
+                  ...c,
+                  manifest: {
+                    ...c.manifest,
+                    ...manifest,
+                    integrations: manifest.integrations || c.manifest.integrations,
+                    triggers: manifest.triggers || c.manifest.triggers,
+                    required_capabilities: manifest.required_capabilities || c.manifest.required_capabilities,
+                    inputs: manifest.inputs || c.manifest.inputs,
+                  },
+                  updatedAt: new Date(),
+                }
+              : c
           ),
         }));
       },
