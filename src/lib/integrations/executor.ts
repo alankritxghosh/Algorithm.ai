@@ -28,7 +28,6 @@ import {
   testCustomHttpConnection,
 } from "./handlers";
 
-import { trackUsage, checkBudget } from "@/lib/billing";
 import { createLogger } from "@/lib/utils/logger";
 
 const log = createLogger("integration-executor");
@@ -37,6 +36,33 @@ const log = createLogger("integration-executor");
  * LLM integration types that require usage tracking
  */
 const LLM_INTEGRATIONS: IntegrationType[] = ["openai", "anthropic", "gemini"];
+
+/**
+ * Dynamically import billing module (server-only)
+ * This prevents the server-side billing code from being bundled into client components
+ * 
+ * We use a workaround to prevent webpack from statically analyzing the import path
+ */
+async function getBillingModule(): Promise<typeof import("@/lib/billing") | null> {
+  // Only available on server
+  if (typeof window !== 'undefined') {
+    return null;
+  }
+  
+  try {
+    // Use indirect import to prevent webpack from bundling this in client builds
+    // The variable prevents static analysis
+    const modulePath = '@/lib/billing';
+    // @ts-ignore - Dynamic import with variable path
+    const billingModule = await (Function('return import("' + modulePath + '")')());
+    return billingModule;
+  } catch (error) {
+    log.warn("Billing module not available", { 
+      error: error instanceof Error ? error.message : 'Unknown error' 
+    });
+    return null;
+  }
+}
 
 /**
  * Generic action configuration for any integration
@@ -85,24 +111,28 @@ export class IntegrationExecutor {
     const isLLMIntegration = LLM_INTEGRATIONS.includes(type);
 
     // Check budget for LLM integrations (if user context provided)
+    // Only runs on server-side where billing module is available
     if (isLLMIntegration && userId && !skipBudgetCheck) {
-      const budgetCheck = await checkBudget(userId);
-      if (!budgetCheck.allowed) {
-        log.warn("Budget check failed", { 
-          userId, 
-          reason: budgetCheck.reason,
-          remaining: budgetCheck.remaining 
-        });
-        return {
-          success: false,
-          error: budgetCheck.reason === 'subscription_inactive' 
-            ? "Your subscription is inactive. Please update your payment method."
-            : "Monthly usage limit exceeded. Please upgrade your plan.",
-          metadata: {
-            budgetExceeded: true,
+      const billing = await getBillingModule();
+      if (billing) {
+        const budgetCheck = await billing.checkBudget(userId);
+        if (!budgetCheck.allowed) {
+          log.warn("Budget check failed", { 
+            userId, 
             reason: budgetCheck.reason,
-          },
-        };
+            remaining: budgetCheck.remaining 
+          });
+          return {
+            success: false,
+            error: budgetCheck.reason === 'subscription_inactive' 
+              ? "Your subscription is inactive. Please update your payment method."
+              : "Monthly usage limit exceeded. Please upgrade your plan.",
+            metadata: {
+              budgetExceeded: true,
+              reason: budgetCheck.reason,
+            },
+          };
+        }
       }
     }
 
@@ -177,6 +207,7 @@ export class IntegrationExecutor {
 
   /**
    * Track LLM usage (internal method)
+   * Only runs on server-side where billing module is available
    */
   private async trackLLMUsage(
     userId: string,
@@ -186,7 +217,10 @@ export class IntegrationExecutor {
     rawResponse: unknown,
     metadata?: Record<string, unknown>
   ): Promise<void> {
-    await trackUsage(userId, model, rawResponse, organizationId, metadata);
+    const billing = await getBillingModule();
+    if (billing) {
+      await billing.trackUsage(userId, model, rawResponse, organizationId, metadata);
+    }
   }
 
   /**

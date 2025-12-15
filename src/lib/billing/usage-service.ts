@@ -21,7 +21,6 @@ import type {
   GeminiResponse,
   ModelPricingRow,
   BudgetStatusRow,
-  FALLBACK_PRICING,
 } from "./types/usage";
 
 const log = createLogger("usage-service");

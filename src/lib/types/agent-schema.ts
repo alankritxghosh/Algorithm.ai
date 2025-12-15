@@ -318,8 +318,11 @@ export interface IntegrationResult {
   data?: unknown;
   error?: string;
   metadata?: {
-    duration: number;
-    timestamp: Date;
+    duration?: number;
+    timestamp?: Date;
+    // Billing-related metadata (added for usage tracking)
+    budgetExceeded?: boolean;
+    reason?: string;
   };
 }
 
