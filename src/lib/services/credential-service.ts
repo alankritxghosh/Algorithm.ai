@@ -2,15 +2,11 @@
  * Credential Service - Supabase Backend
  * 
  * Server-side credential management with Supabase storage.
- * 
- * SECURITY: Uses server-side encryption from temporal-crypto.ts which uses:
- * - AES-256-GCM with proper key derivation (scrypt)
- * - Environment-based encryption keys (TEMPORAL_ENCRYPTION_KEY)
- * - NOT the browser-based crypto.ts which uses localStorage keys
+ * Credentials are encrypted before storage and associated with user accounts.
  */
 
-import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { encryptForTemporal, decryptFromTemporal } from "@/lib/utils/temporal-crypto";
+import { createSupabaseAdminClient, createSupabaseServerClient } from "@/lib/supabase/server";
+import { encryptCredential, decryptCredential } from "@/lib/utils/crypto";
 import { createLogger } from "@/lib/utils/logger";
 import type { CredentialData, IntegrationType } from "@/lib/types/agent-schema";
 
@@ -34,22 +30,6 @@ export interface CredentialInput {
 }
 
 /**
- * Encrypt credential data for server-side storage
- * Uses proper server-side encryption with environment-based keys
- */
-function encryptCredentialData(data: CredentialData): string {
-  return encryptForTemporal(data);
-}
-
-/**
- * Decrypt credential data from server-side storage
- * Uses proper server-side decryption with environment-based keys
- */
-function decryptCredentialData(encryptedData: string): CredentialData {
-  return decryptFromTemporal(encryptedData) as CredentialData;
-}
-
-/**
  * Create a new credential for the authenticated user
  */
 export async function createCredential(
@@ -58,8 +38,8 @@ export async function createCredential(
 ): Promise<StoredCredential> {
   const supabase = await createSupabaseServerClient();
   
-  // Encrypt the credential data using server-side encryption
-  const encryptedData = encryptCredentialData(input.data);
+  // Encrypt the credential data
+  const encryptedData = await encryptCredential(input.data);
   
   const { data, error } = await supabase
     .from("credentials")
@@ -137,7 +117,8 @@ export async function getDecryptedCredential(
   if (!credential) return null;
   
   try {
-    return decryptCredentialData(credential.encryptedData);
+    const data = await decryptCredential(credential.encryptedData);
+    return data as CredentialData;
   } catch (error) {
     log.error("Failed to decrypt credential", { 
       error: error instanceof Error ? error.message : "Unknown error" 
@@ -156,7 +137,7 @@ export async function updateCredential(
 ): Promise<StoredCredential | null> {
   const supabase = await createSupabaseServerClient();
   
-  const encryptedData = encryptCredentialData(data);
+  const encryptedData = await encryptCredential(data);
   
   const { data: updated, error } = await supabase
     .from("credentials")
