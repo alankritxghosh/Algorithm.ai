@@ -6,6 +6,12 @@ const nextConfig = {
     maxInactiveAge: 25 * 1000,
     pagesBufferLength: 2,
   },
+  // Security: Limit request body size to prevent DoS attacks
+  experimental: {
+    serverActions: {
+      bodySizeLimit: '1mb',
+    },
+  },
 };
 
 module.exports = nextConfig;

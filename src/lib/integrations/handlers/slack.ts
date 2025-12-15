@@ -6,12 +6,20 @@
 
 import type { CredentialData, IntegrationResult } from "@/lib/types/agent-schema";
 
+/** Slack Block Kit block structure */
+export interface SlackBlock {
+  type: string;
+  text?: { type: string; text: string };
+  elements?: unknown[];
+  [key: string]: unknown;
+}
+
 export interface SlackAction {
   action: "sendMessage" | "listChannels" | "getUser" | "uploadFile";
   params: {
     channel?: string;
     text?: string;
-    blocks?: any[];
+    blocks?: SlackBlock[];
     userId?: string;
     filename?: string;
     content?: string;
@@ -45,7 +53,7 @@ export async function executeSlack(
 
   try {
     let endpoint: string;
-    let body: Record<string, any> = {};
+    let body: Record<string, unknown> = {};
 
     switch (action) {
       case "sendMessage":

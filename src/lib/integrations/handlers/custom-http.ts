@@ -5,6 +5,10 @@
  */
 
 import type { CredentialData, IntegrationResult } from "@/lib/types/agent-schema";
+import { validateExternalUrl } from "@/lib/utils/url-validator";
+import { createLogger } from "@/lib/utils/logger";
+
+const log = createLogger("custom-http-handler");
 
 export interface CustomHttpAction {
   action: "request";
@@ -12,7 +16,7 @@ export interface CustomHttpAction {
     method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
     path?: string;
     headers?: Record<string, string>;
-    body?: any;
+    body?: unknown;
     queryParams?: Record<string, string>;
   };
 }
@@ -48,6 +52,20 @@ export async function executeCustomHttp(
     if (params.queryParams && Object.keys(params.queryParams).length > 0) {
       const searchParams = new URLSearchParams(params.queryParams);
       url = `${url}?${searchParams}`;
+    }
+
+    // SSRF Protection: Validate the URL before making the request
+    const urlValidation = validateExternalUrl(url);
+    if (!urlValidation.valid) {
+      log.warn("Blocked SSRF attempt in custom HTTP handler", { url, error: urlValidation.error });
+      return {
+        success: false,
+        error: `URL validation failed: ${urlValidation.error}`,
+        metadata: {
+          duration: Date.now() - startTime,
+          timestamp: new Date(),
+        },
+      };
     }
 
     // Build headers

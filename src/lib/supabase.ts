@@ -1,74 +1,189 @@
 /**
  * Supabase Client Configuration
  * 
- * This file provides a safe Supabase client that doesn't throw errors
- * when environment variables are not set (Phase 1 - Supabase is optional).
- * 
- * IMPORTANT: This file uses a MOCK client for Phase 1.
- * When ready to use Supabase, see the commented code at the bottom.
+ * Provides the main Supabase client for browser-side operations.
+ * For server-side operations with elevated permissions, use the server client.
  */
 
-// Check if Supabase environment variables are set
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
+import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { createLogger } from '@/lib/utils/logger';
 
-// Create a mock Supabase client that satisfies the interface
-// This prevents errors when Supabase is not configured (Phase 1)
-const createMockSupabaseClient = () => ({
-  auth: {
-    getSession: async () => ({ data: { session: null }, error: null }),
-    getUser: async () => ({ data: { user: null }, error: null }),
-    signOut: async () => ({ error: null }),
-    onAuthStateChange: () => ({ data: { subscription: null }, error: null }),
-    signInWithPassword: async () => ({ data: { user: null, session: null }, error: null }),
-    signUp: async () => ({ data: { user: null, session: null }, error: null }),
-  },
-  from: () => ({
-    select: () => ({ data: [], error: null }),
-    insert: () => ({ data: null, error: null }),
-    update: () => ({ data: null, error: null }),
-    delete: () => ({ data: null, error: null }),
-    upsert: () => ({ data: null, error: null }),
-  }),
-  storage: {
-    from: () => ({
-      upload: async () => ({ data: null, error: null }),
-      download: async () => ({ data: null, error: null }),
-      remove: async () => ({ data: null, error: null }),
-      list: async () => ({ data: [], error: null }),
-    }),
-  },
-  rpc: async () => ({ data: null, error: null }),
-});
+const log = createLogger('supabase');
 
-// For Phase 1: Always return mock client (Supabase is optional)
-// This is the ACTIVE implementation - it does NOT use createClient
-export const supabase = createMockSupabaseClient() as any;
+// Environment variables
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
 /**
- * Helper to check if Supabase is configured
+ * Check if Supabase is properly configured
  */
 export function isSupabaseConfigured(): boolean {
   return !!(supabaseUrl && supabaseAnonKey);
 }
 
-/* 
- * ============================================================================
- * FUTURE: When ready to use Supabase, replace the mock above with this code:
- * ============================================================================
- * 
- * import { createClient } from '@supabase/supabase-js';
- * 
- * if (!supabaseUrl || !supabaseAnonKey) {
- *   throw new Error('Missing Supabase environment variables');
- * }
- * 
- * export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
- *   auth: {
- *     persistSession: true,
- *     autoRefreshToken: true,
- *   },
- * });
- * 
- * ============================================================================
+/**
+ * Create the Supabase client
+ * Uses lazy initialization to prevent errors when not configured
  */
+let supabaseClient: SupabaseClient | null = null;
+
+export function getSupabaseClient(): SupabaseClient {
+  if (!supabaseClient) {
+    if (!supabaseUrl || !supabaseAnonKey) {
+      throw new Error(
+        'Supabase is not configured. Please set NEXT_PUBLIC_SUPABASE_URL and ' +
+        'NEXT_PUBLIC_SUPABASE_ANON_KEY in your environment variables.'
+      );
+    }
+
+    supabaseClient = createClient(supabaseUrl, supabaseAnonKey, {
+      auth: {
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: true,
+      },
+    });
+
+    log.info('Supabase client initialized');
+  }
+
+  return supabaseClient;
+}
+
+/**
+ * Export the supabase client for direct use
+ * Note: This will throw if Supabase is not configured
+ */
+export const supabase = isSupabaseConfigured() 
+  ? getSupabaseClient()
+  : null;
+
+/**
+ * Get supabase client safely (returns null if not configured)
+ */
+export function getSupabaseSafe(): SupabaseClient | null {
+  if (!isSupabaseConfigured()) {
+    return null;
+  }
+  return getSupabaseClient();
+}
+
+// Database types for type safety
+export interface Database {
+  public: {
+    Tables: {
+      profiles: {
+        Row: {
+          id: string;
+          email: string | null;
+          full_name: string | null;
+          avatar_url: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id: string;
+          email?: string | null;
+          full_name?: string | null;
+          avatar_url?: string | null;
+        };
+        Update: {
+          email?: string | null;
+          full_name?: string | null;
+          avatar_url?: string | null;
+        };
+      };
+      credentials: {
+        Row: {
+          id: string;
+          user_id: string;
+          integration_type: string;
+          name: string;
+          encrypted_data: string;
+          last_used: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          integration_type: string;
+          name: string;
+          encrypted_data: string;
+        };
+        Update: {
+          name?: string;
+          encrypted_data?: string;
+          last_used?: string;
+        };
+      };
+      agents: {
+        Row: {
+          id: string;
+          user_id: string;
+          name: string;
+          description: string | null;
+          manifest: Record<string, unknown>;
+          code: string | null;
+          workflow: Record<string, unknown> | null;
+          nodes: unknown[];
+          edges: unknown[];
+          status: string;
+          version: string;
+          created_at: string;
+          updated_at: string;
+          deployed_at: string | null;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          name: string;
+          description?: string | null;
+          manifest: Record<string, unknown>;
+          code?: string | null;
+          workflow?: Record<string, unknown> | null;
+        };
+        Update: {
+          name?: string;
+          description?: string | null;
+          manifest?: Record<string, unknown>;
+          code?: string | null;
+          workflow?: Record<string, unknown> | null;
+          status?: string;
+        };
+      };
+      executions: {
+        Row: {
+          id: string;
+          agent_id: string;
+          user_id: string;
+          workflow_id: string | null;
+          run_id: string | null;
+          status: string;
+          input: Record<string, unknown>;
+          output: Record<string, unknown> | null;
+          error: string | null;
+          duration_ms: number | null;
+          created_at: string;
+          completed_at: string | null;
+        };
+        Insert: {
+          id?: string;
+          agent_id: string;
+          user_id: string;
+          workflow_id?: string | null;
+          run_id?: string | null;
+          status: string;
+          input?: Record<string, unknown>;
+        };
+        Update: {
+          status?: string;
+          output?: Record<string, unknown>;
+          error?: string | null;
+          duration_ms?: number;
+          completed_at?: string;
+        };
+      };
+    };
+  };
+}

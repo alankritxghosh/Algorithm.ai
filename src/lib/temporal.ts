@@ -271,11 +271,14 @@ export async function queryWorkflowState(
 function calculateWorkflowTimeout(input: WorkflowExecutionInput): string {
   const steps = input.workflowDefinition.steps;
   
-  // Sum all step timeouts and add buffer
-  const totalSeconds = steps.reduce((sum, step) => sum + step.timeout, 0);
+  // Sum all step timeouts (in seconds) and convert to milliseconds
+  const totalMs = steps.reduce((sum, step) => {
+    // step.timeout is in seconds
+    return sum + (step.timeout * 1000);
+  }, 0);
   
   // Add 50% buffer for retries and overhead, minimum 5 minutes
-  const timeoutSeconds = Math.max(300, Math.ceil(totalSeconds * 1.5));
+  const timeoutSeconds = Math.max(300, Math.ceil((totalMs / 1000) * 1.5));
   
   return `${timeoutSeconds}s`;
 }

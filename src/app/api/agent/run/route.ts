@@ -23,6 +23,10 @@ import {
 } from "@/types/workflow";
 import { ProjectManifestSchema } from "@/lib/types/agent-schema";
 import { z } from "zod";
+import { getAuthUser, isAuthRequired } from "@/lib/auth/middleware";
+import { createLogger } from "@/lib/utils/logger";
+
+const log = createLogger("agent-run-api");
 
 // =============================================================================
 // REQUEST/RESPONSE TYPES
@@ -131,21 +135,19 @@ interface RunAgentResponse {
  * - 'true': Mock response (UI testing, no Temporal)
  * - 'ingestion': Real Temporal workflow with noopWorkflow (load testing)
  * - null: Production mode
+ * 
+ * SECURITY: Test mode is ONLY allowed in non-production environments
  */
 function getTestMode(request: NextRequest): 'mock' | 'ingestion' | null {
+  // CRITICAL: Never allow test mode in production
+  if (process.env.NODE_ENV === 'production') {
+    return null;
+  }
+
   const testModeHeader = request.headers.get("X-Test-Mode");
   if (testModeHeader === "true") return 'mock';
   if (testModeHeader === "ingestion") return 'ingestion';
   return null;
-}
-
-/**
- * Check if request is in test mode (X-Test-Mode header)
- * Used by Crucible stress tests to skip real integrations
- * @deprecated Use getTestMode() instead
- */
-function isTestMode(request: NextRequest): boolean {
-  return request.headers.get("X-Test-Mode") === "true";
 }
 
 /**
@@ -186,13 +188,31 @@ function nanoid(): string {
 export async function POST(request: NextRequest): Promise<NextResponse<RunAgentResponse>> {
   const startTime = Date.now();
   
+  // Check authentication if required
+  if (isAuthRequired()) {
+    const auth = await getAuthUser();
+    if (!auth.authenticated) {
+      return NextResponse.json(
+        { 
+          success: false, 
+          workflowId: "",
+          executionId: "",
+          status: "unauthorized",
+          message: "Unauthorized",
+          error: "Please sign in to access this resource" 
+        },
+        { status: 401 }
+      );
+    }
+  }
+
   try {
     // Parse and validate request body
     const body = await request.json();
     const parseResult = RunAgentRequestSchema.safeParse(body);
     
     if (!parseResult.success) {
-      console.error("[API] Validation error:", parseResult.error.errors);
+      log.warn("Validation error", { errors: parseResult.error.errors });
       
       return NextResponse.json(
         {

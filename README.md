@@ -1,15 +1,17 @@
-# Algorithm.ai MVP - Phase 1
+# Algorithm AI
 
-A platform that builds AI workforce agents for founders via natural language interviews.
+A platform that builds AI workflow agents for founders via natural language interviews.
 
 ## Tech Stack
 
 - **Framework:** Next.js 15 (App Router)
 - **Language:** TypeScript (Strict Mode)
 - **UI:** Tailwind CSS + Shadcn/UI (Zinc Theme)
-- **AI Runtime:** Vercel AI SDK (`ai/rsc`)
-- **State:** Zustand
-- **Icons:** Lucide React
+- **AI Runtime:** Google Gemini 2.0
+- **Database:** Supabase (PostgreSQL + Auth)
+- **Workflow Engine:** Temporal.io
+- **State:** Zustand (client), Supabase (server)
+- **Security:** isolated-vm (code sandbox), RLS policies
 
 ## Getting Started
 
@@ -24,15 +26,37 @@ npm install
 Create a `.env.local` file in the root directory:
 
 ```env
-# AI SDK Configuration (choose one)
-OPENAI_API_KEY=your_openai_api_key_here
-# OR
-ANTHROPIC_API_KEY=your_anthropic_api_key_here
+# Supabase Configuration
+NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
+SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
+
+# Google AI (Gemini)
+GOOGLE_GENERATIVE_AI_API_KEY=your-gemini-api-key
+
+# Temporal Configuration (optional for development)
+TEMPORAL_ADDRESS=localhost:7233
+TEMPORAL_NAMESPACE=default
+TEMPORAL_TASK_QUEUE=algorithm-ai-workflows
+TEMPORAL_ENCRYPTION_KEY=generate-a-32-byte-key-here
+
+# Security Settings
+NODE_ENV=development
+LOG_LEVEL=info
 ```
 
-**Note:** Supabase is NOT required for Phase 1. It's only needed when you need to persist data (save interviews, user accounts, etc.).
+### 3. Set Up Supabase
 
-### 3. Run Development Server
+1. Create a new project at [Supabase](https://app.supabase.com)
+2. Run the database schema in SQL Editor:
+   ```bash
+   # Copy contents of supabase/schema.sql to SQL Editor and run
+   ```
+3. Configure OAuth providers (optional):
+   - Follow instructions in `supabase/OAUTH_SETUP.md`
+   - Enable Google and/or GitHub OAuth
+
+### 4. Run Development Server
 
 ```bash
 npm run dev
@@ -45,71 +69,113 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 ```
 src/
 ├── app/
+│   ├── auth/
+│   │   ├── login/page.tsx      # Login page
+│   │   ├── signup/page.tsx     # Signup page
+│   │   └── callback/route.ts   # OAuth callback
 │   ├── dashboard/
-│   │   └── new-agent/
-│   │       └── page.tsx          # Main interview canvas
-│   ├── layout.tsx                # Root layout
-│   ├── page.tsx                  # Home (redirects to dashboard)
-│   └── globals.css               # Global styles (Zinc theme)
+│   │   ├── agents/page.tsx     # Agent list
+│   │   ├── agent/[id]/page.tsx # Agent detail
+│   │   ├── build/[id]/page.tsx # Workflow builder
+│   │   └── new-agent/page.tsx  # Interview canvas
+│   └── api/
+│       ├── agent/run/route.ts  # Start workflow
+│       └── agents/[id]/...     # Agent operations
 ├── components/
-│   ├── interview/
-│   │   ├── chat-interface.tsx   # Left panel - Chat UI
-│   │   ├── live-manifest.tsx    # Right panel - Live context
-│   │   └── sign-off-card.tsx    # Sign-off card (READY_FOR_SIGNOFF)
-│   └── ui/                       # Shadcn UI components
-└── lib/
-    ├── actions/
-    │   └── interview.ts          # Server action for AI processing
-    ├── store/
-    │   └── interview-store.ts    # Zustand store
-    ├── types/
-    │   └── agent-schema.ts       # Zod schemas & TypeScript types
-    └── utils.ts                  # Utility functions
+│   ├── auth/                   # Auth components
+│   ├── interview/              # Interview UI
+│   └── ui/                     # Shadcn UI components
+├── lib/
+│   ├── auth/                   # Auth middleware
+│   ├── integrations/           # Integration handlers
+│   ├── sandbox/                # Secure code execution
+│   ├── services/               # Supabase services
+│   ├── supabase/               # Supabase clients
+│   └── utils/                  # Utilities
+├── temporal/
+│   ├── activities/             # Temporal activities
+│   ├── workflows/              # Workflow definitions
+│   └── worker.ts               # Worker startup
+└── supabase/
+    ├── schema.sql              # Database schema
+    └── OAUTH_SETUP.md          # OAuth setup guide
 ```
 
-## Features (Phase 1)
+## Features
 
+### Authentication
+- ✅ Email/Password signup and login
+- ✅ Google OAuth integration
+- ✅ GitHub OAuth integration
+- ✅ Session management with Supabase
+
+### Interview Engine
 - ✅ Natural language interview flow
 - ✅ Real-time manifest extraction
 - ✅ Live context panel with animated updates
-- ✅ Sign-off card with workflow visualization placeholder
-- ✅ Type-safe implementation (no `any` types)
-- ✅ Responsive design (mobile + desktop)
+- ✅ Sign-off card with workflow visualization
 
-## When is Supabase Required?
+### Workflow Engine
+- ✅ Temporal.io integration
+- ✅ Visual workflow builder
+- ✅ Multi-step workflow execution
+- ✅ Integration with external services
 
-**Supabase is NOT required for Phase 1** (Interview Engine). The current implementation uses client-side Zustand store.
-
-**Supabase becomes necessary when you need to:**
-- Save interview sessions across page refreshes
-- Store user accounts and authentication
-- Persist generated agent configurations
-- Save workflow definitions
-- Enable multi-user collaboration
-
-For Phase 1 MVP, everything works in-memory (client-side state).
-
-## Next Steps
-
-1. Integrate Vercel AI SDK in `src/lib/actions/interview.ts` (replace mock logic)
-2. Add Mermaid.js for workflow visualization in sign-off card
-3. Implement JD upload functionality (PDF/text parsing)
-4. Add error boundaries and loading states
-5. Set up Supabase (when persistence is needed)
+### Security
+- ✅ Row Level Security (RLS) on all tables
+- ✅ Secure code sandbox (isolated-vm)
+- ✅ SSRF protection for HTTP requests
+- ✅ Rate limiting on API routes
+- ✅ Encrypted credential storage
+- ✅ Test mode gated behind NODE_ENV
 
 ## Development
 
 ```bash
-# Development
+# Development server
 npm run dev
 
-# Build
+# Build for production
 npm run build
 
 # Start production server
 npm start
 
-# Lint
-npm run lint
+# Run tests
+npm test
+
+# Run Temporal worker (separate terminal)
+npm run temporal:worker
 ```
 
+## API Security
+
+All API routes are protected with:
+
+1. **Authentication**: Supabase session validation
+2. **Rate Limiting**: 100 requests/minute per IP
+3. **Body Size Limits**: 1MB maximum
+4. **SSRF Protection**: Blocked internal/private IPs
+5. **Code Sandboxing**: isolated-vm for user code
+
+## Database Schema
+
+Key tables (see `supabase/schema.sql` for full schema):
+
+- `profiles` - User profiles (extends auth.users)
+- `credentials` - Encrypted integration credentials
+- `agents` - Agent definitions and manifests
+- `executions` - Workflow execution history
+- `conversations` - Interview sessions
+
+## Contributing
+
+1. Fork the repository
+2. Create a feature branch
+3. Make your changes
+4. Run `npm run build` and `npm test`
+5. Submit a pull request
+
+## License
+
+MIT

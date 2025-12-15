@@ -6,12 +6,15 @@
 
 import type { CredentialData, IntegrationResult } from "@/lib/types/agent-schema";
 
+/** Cell value types supported by Google Sheets */
+export type SheetCellValue = string | number | boolean | null;
+
 export interface SheetsAction {
   action: "readRange" | "writeRange" | "appendRows" | "getSpreadsheet" | "createSheet";
   params: {
     spreadsheetId?: string;
     range?: string;
-    values?: any[][];
+    values?: SheetCellValue[][];
     sheetName?: string;
     title?: string;
   };
@@ -47,7 +50,7 @@ export async function executeSheets(
   try {
     let endpoint: string;
     let method = "GET";
-    let body: Record<string, any> | undefined;
+    let body: Record<string, unknown> | undefined;
 
     switch (action) {
       case "readRange":

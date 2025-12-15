@@ -13,8 +13,8 @@ export interface NotionAction {
     databaseId?: string;
     title?: string;
     content?: string;
-    properties?: Record<string, any>;
-    filter?: Record<string, any>;
+    properties?: Record<string, unknown>;
+    filter?: Record<string, unknown>;
     query?: string;
   };
 }
@@ -49,7 +49,7 @@ export async function executeNotion(
   try {
     let endpoint: string;
     let method = "GET";
-    let body: Record<string, any> | undefined;
+    let body: Record<string, unknown> | undefined;
 
     switch (action) {
       case "createPage":

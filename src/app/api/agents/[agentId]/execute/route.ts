@@ -2,6 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { IntegrationExecutor } from "@/lib/integrations/executor";
 import { matchIntegrationType } from "@/lib/integrations/registry";
 import type { CredentialData, IntegrationType, NodeCredentialBinding } from "@/lib/types/agent-schema";
+import { getAuthUser, isAuthRequired } from "@/lib/auth/middleware";
+import { createLogger } from "@/lib/utils/logger";
+
+const log = createLogger("execute-api");
 
 /**
  * Agent Execution API
@@ -16,17 +20,29 @@ export async function POST(
 ) {
   const startTime = Date.now();
   
+  // Check authentication if required
+  if (isAuthRequired()) {
+    const auth = await getAuthUser();
+    if (!auth.authenticated) {
+      return NextResponse.json(
+        { success: false, error: "Unauthorized" },
+        { status: 401 }
+      );
+    }
+  }
+
   try {
     const { agentId } = await params;
     const body = await request.json();
     const { input, credentials, bindings, integrationAction } = body;
 
     // Log execution start (without sensitive data)
-    console.log(`[Agent ${agentId}] Execution started`, { 
+    log.info("Execution started", {
+      agentId,
       hasInput: !!input,
       hasCredentials: !!credentials,
       hasBindings: !!bindings,
-      integrationAction: integrationAction?.type,
+      integrationType: integrationAction?.type,
     });
 
     // Check if this is a real integration execution
