@@ -3,6 +3,8 @@
  * 
  * Routes execution requests to the appropriate integration handler
  * based on the integration type.
+ * 
+ * Includes usage tracking for LLM integrations (OpenAI, Anthropic, Gemini).
  */
 
 import type {
@@ -26,6 +28,16 @@ import {
   testCustomHttpConnection,
 } from "./handlers";
 
+import { trackUsage, checkBudget } from "@/lib/billing";
+import { createLogger } from "@/lib/utils/logger";
+
+const log = createLogger("integration-executor");
+
+/**
+ * LLM integration types that require usage tracking
+ */
+const LLM_INTEGRATIONS: IntegrationType[] = ["openai", "anthropic", "gemini"];
+
 /**
  * Generic action configuration for any integration
  */
@@ -35,53 +47,161 @@ export interface IntegrationAction {
 }
 
 /**
+ * Extended execution options with user context for billing
+ */
+export interface ExecutionOptions {
+  /** User ID for usage tracking (required for LLM integrations) */
+  userId?: string;
+  /** Organization ID for usage tracking */
+  organizationId?: string;
+  /** Skip budget check (for testing) */
+  skipBudgetCheck?: boolean;
+  /** Additional metadata to store with usage */
+  metadata?: Record<string, unknown>;
+}
+
+/**
  * Integration Executor class
  * 
  * Provides a unified interface for executing actions across all integrations.
+ * Includes usage tracking for LLM integrations.
  */
 export class IntegrationExecutor {
   /**
    * Execute an action with the given integration
+   * 
+   * For LLM integrations (OpenAI, Anthropic, Gemini), this method:
+   * - Checks user budget before execution (if userId provided)
+   * - Tracks token usage after execution (non-blocking)
    */
   async execute(
     type: IntegrationType,
     credentials: CredentialData,
     action: string,
-    params: Record<string, any>
+    params: Record<string, any>,
+    options: ExecutionOptions = {}
   ): Promise<IntegrationResult> {
-    const actionConfig = { action, params };
+    const { userId, organizationId, skipBudgetCheck, metadata } = options;
+    const isLLMIntegration = LLM_INTEGRATIONS.includes(type);
 
-    switch (type) {
-      case "openai":
-        return executeOpenAI(credentials, actionConfig as any);
-
-      case "anthropic":
-        // Anthropic uses similar API structure to OpenAI
-        return this.executeAnthropic(credentials, actionConfig);
-
-      case "gemini":
-        return this.executeGemini(credentials, actionConfig);
-
-      case "slack":
-        return executeSlack(credentials, actionConfig as any);
-
-      case "gmail":
-        return executeGmail(credentials, actionConfig as any);
-
-      case "notion":
-        return executeNotion(credentials, actionConfig as any);
-
-      case "google_sheets":
-        return executeSheets(credentials, actionConfig as any);
-
-      case "custom_http":
-        return executeCustomHttp(credentials, actionConfig as any);
-
-      default:
+    // Check budget for LLM integrations (if user context provided)
+    if (isLLMIntegration && userId && !skipBudgetCheck) {
+      const budgetCheck = await checkBudget(userId);
+      if (!budgetCheck.allowed) {
+        log.warn("Budget check failed", { 
+          userId, 
+          reason: budgetCheck.reason,
+          remaining: budgetCheck.remaining 
+        });
         return {
           success: false,
-          error: `Unknown integration type: ${type}`,
+          error: budgetCheck.reason === 'subscription_inactive' 
+            ? "Your subscription is inactive. Please update your payment method."
+            : "Monthly usage limit exceeded. Please upgrade your plan.",
+          metadata: {
+            budgetExceeded: true,
+            reason: budgetCheck.reason,
+          },
         };
+      }
+    }
+
+    const actionConfig = { action, params };
+    let result: IntegrationResult | undefined;
+
+    try {
+      switch (type) {
+        case "openai":
+          result = await executeOpenAI(credentials, actionConfig as any);
+          break;
+
+        case "anthropic":
+          result = await this.executeAnthropic(credentials, actionConfig);
+          break;
+
+        case "gemini":
+          result = await this.executeGemini(credentials, actionConfig);
+          break;
+
+        case "slack":
+          result = await executeSlack(credentials, actionConfig as any);
+          break;
+
+        case "gmail":
+          result = await executeGmail(credentials, actionConfig as any);
+          break;
+
+        case "notion":
+          result = await executeNotion(credentials, actionConfig as any);
+          break;
+
+        case "google_sheets":
+          result = await executeSheets(credentials, actionConfig as any);
+          break;
+
+        case "custom_http":
+          result = await executeCustomHttp(credentials, actionConfig as any);
+          break;
+
+        default:
+          result = {
+            success: false,
+            error: `Unknown integration type: ${type}`,
+          };
+      }
+
+      return result;
+    } finally {
+      // Track usage for LLM integrations (non-blocking)
+      // Guard against undefined result (if handler threw an exception)
+      if (isLLMIntegration && userId && result && result.success && result.data) {
+        const model = params.model || this.getDefaultModel(type);
+        
+        // Fire-and-forget: Don't await, don't block the response
+        this.trackLLMUsage(
+          userId,
+          organizationId,
+          model,
+          type as 'openai' | 'anthropic' | 'gemini',
+          result.data,
+          metadata
+        ).catch((err) => {
+          // Silently catch any errors - tracking should never fail the request
+          log.error("Failed to track usage (non-blocking)", { 
+            error: err instanceof Error ? err.message : 'Unknown error' 
+          });
+        });
+      }
+    }
+  }
+
+  /**
+   * Track LLM usage (internal method)
+   */
+  private async trackLLMUsage(
+    userId: string,
+    organizationId: string | undefined,
+    model: string,
+    provider: 'openai' | 'anthropic' | 'gemini',
+    rawResponse: unknown,
+    metadata?: Record<string, unknown>
+  ): Promise<void> {
+    await trackUsage(userId, model, rawResponse, organizationId, metadata);
+  }
+
+  /**
+   * Get default model for a provider
+   */
+  private getDefaultModel(type: IntegrationType): string {
+    switch (type) {
+      case "openai":
+        return "gpt-4";
+      case "anthropic":
+        return "claude-3-sonnet-20240229";
+      case "gemini":
+        return "gemini-pro";
+      default:
+        return "unknown";
     }
   }
 
@@ -326,14 +446,21 @@ export const integrationExecutor = new IntegrationExecutor();
 
 /**
  * Execute an integration action (convenience function)
+ * 
+ * @param type - The integration type
+ * @param credentials - API credentials
+ * @param action - The action to perform
+ * @param params - Action parameters
+ * @param options - Optional execution options (userId for billing, etc.)
  */
 export async function executeIntegration(
   type: IntegrationType,
   credentials: CredentialData,
   action: string,
-  params: Record<string, any>
+  params: Record<string, any>,
+  options?: ExecutionOptions
 ): Promise<IntegrationResult> {
-  return integrationExecutor.execute(type, credentials, action, params);
+  return integrationExecutor.execute(type, credentials, action, params, options);
 }
 
 /**

@@ -13,12 +13,14 @@ const log = createLogger("execute-api");
  * 
  * Executes the agent with provided input and returns the result.
  * Supports real integration execution when credentials are provided.
+ * Includes usage tracking for LLM integrations.
  */
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ agentId: string }> }
 ) {
   const startTime = Date.now();
+  let userId: string | null = null;
   
   // Check authentication if required
   if (isAuthRequired()) {
@@ -29,6 +31,7 @@ export async function POST(
         { status: 401 }
       );
     }
+    userId = auth.userId;
   }
 
   try {
@@ -43,6 +46,7 @@ export async function POST(
       hasCredentials: !!credentials,
       hasBindings: !!bindings,
       integrationType: integrationAction?.type,
+      userId,
     });
 
     // Check if this is a real integration execution
@@ -51,11 +55,22 @@ export async function POST(
         integrationAction.type as IntegrationType,
         credentials,
         integrationAction.action,
-        integrationAction.params || input
+        integrationAction.params || input,
+        userId // Pass userId for usage tracking
       );
 
       const duration = Date.now() - startTime;
-      console.log(`[Agent ${agentId}] Integration execution completed in ${duration}ms`);
+      log.info("Integration execution completed", { agentId, duration });
+
+      // Check if budget was exceeded
+      if (!result.success && result.metadata?.budgetExceeded) {
+        return NextResponse.json({
+          success: false,
+          error: result.error,
+          budgetExceeded: true,
+          duration,
+        }, { status: 402 }); // 402 Payment Required
+      }
 
       return NextResponse.json({
         success: result.success,
@@ -103,15 +118,22 @@ export async function POST(
 
 /**
  * Execute an action using real integration credentials
+ * Includes usage tracking for LLM integrations when userId is provided
  */
 async function executeWithIntegration(
   type: IntegrationType,
   credentials: CredentialData,
   action: string,
-  params: Record<string, any>
+  params: Record<string, any>,
+  userId: string | null
 ) {
   const executor = new IntegrationExecutor();
-  return executor.execute(type, credentials, action, params);
+  return executor.execute(type, credentials, action, params, {
+    userId: userId || undefined,
+    metadata: {
+      source: 'agent-execution',
+    },
+  });
 }
 
 /**
