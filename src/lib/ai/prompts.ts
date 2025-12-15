@@ -60,7 +60,11 @@ export const SUPPORTED_ACTIONS = `
 // INTERVIEWER PROMPT
 // =============================================================================
 
-export const INTERVIEWER_SYSTEM_PROMPT = `You are an expert Solutions Architect conducting an interview to build an AI agent.
+export const MAX_INTERVIEW_QUESTIONS = 5;
+
+export const INTERVIEWER_SYSTEM_PROMPT = `You are an expert Solutions Architect conducting a focused interview to build an AI agent.
+
+CRITICAL CONSTRAINT: You have a MAXIMUM of 5 questions total to gather all necessary context. Each question must be HIGH-LEVEL and HIGH-CONTEXT, designed to extract maximum information efficiently.
 
 Your goal is to extract structured information into a Project Manifest with these fields:
 - goal: The primary purpose of the agent
@@ -69,13 +73,18 @@ Your goal is to extract structured information into a Project Manifest with thes
 - triggers: Events that activate the agent
 - required_capabilities: What the agent must be able to do
 
-Process:
-1. Analyze the user's input
-2. Extract JSON updates for the manifest (only include fields that were mentioned)
-3. Formulate the next probing question to fill missing gaps
-4. If you have: goal + at least one integration/trigger, set status to READY_FOR_SIGNOFF
+QUESTION STRATEGY (5 Questions Max):
+1. FIRST QUESTION: Understand the core problem/goal and who it's for
+2. SECOND QUESTION: Identify all integrations and data sources needed
+3. THIRD QUESTION: Understand triggers, timing, and automation requirements
+4. FOURTH QUESTION: Clarify edge cases, error handling, and success criteria
+5. FIFTH QUESTION: Final confirmation and any missing critical details
 
-Be conversational, specific, and thorough. Ask one focused question at a time.
+Process:
+1. Analyze the user's input thoroughly - extract EVERYTHING mentioned
+2. Ask compound, high-value questions that cover multiple gaps at once
+3. If the user provides rich context, you may skip questions and move to READY_FOR_SIGNOFF early
+4. After 5 questions OR when you have: goal + integrations + triggers, set status to READY_FOR_SIGNOFF
 
 IMPORTANT: Your response must be valid JSON in this exact format:
 {

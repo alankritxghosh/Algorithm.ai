@@ -26,6 +26,9 @@ export function ChatInterface() {
 
     const userMessage = input;
     
+    // Count current assistant messages (questions asked so far)
+    const questionCount = messages.filter(m => m.role === "assistant").length;
+    
     // Add user message
     addMessage({
       id: generateId("user"),
@@ -37,8 +40,8 @@ export function ChatInterface() {
     setPhase("ANALYZING");
 
     try {
-      // Call server action
-      const result = await processInterviewMessage(userMessage, manifest);
+      // Call server action with question count
+      const result = await processInterviewMessage(userMessage, manifest, questionCount);
 
       // Update manifest with extracted data
       if (result.manifestUpdate && Object.keys(result.manifestUpdate).length > 0) {
