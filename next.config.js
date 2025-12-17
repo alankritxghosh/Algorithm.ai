@@ -12,6 +12,8 @@ const nextConfig = {
       bodySizeLimit: '1mb',
     },
   },
+  // Vercel: Set output file tracing root to project directory
+  outputFileTracingRoot: require('path').join(__dirname),
 };
 
 module.exports = nextConfig;

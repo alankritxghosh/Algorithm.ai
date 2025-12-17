@@ -267,8 +267,8 @@ export function ConnectionTestButton({
   credentialId,
   onTestComplete,
 }: ConnectionTestButtonProps) {
-  const getDecryptedCredential = useCredentialStore(
-    (state) => state.getDecryptedCredential
+  const testCredential = useCredentialStore(
+    (state) => state.testCredential
   );
   const [isTesting, setIsTesting] = useState(false);
   const [testResult, setTestResult] = useState<"success" | "error" | null>(null);
@@ -278,24 +278,13 @@ export function ConnectionTestButton({
     setTestResult(null);
 
     try {
-      const credentials = await getDecryptedCredential(credentialId);
-      if (!credentials) {
-        setTestResult("error");
-        onTestComplete?.(false, "Could not decrypt credentials");
-        return;
-      }
-
-      // Import executor dynamically to avoid client/server issues
-      const { testIntegrationConnection } = await import(
-        "@/lib/integrations/executor"
-      );
-      
-      const result = await testIntegrationConnection(type, credentials);
+      // Use server-side test endpoint
+      const result = await testCredential(credentialId);
       
       setTestResult(result.success ? "success" : "error");
       onTestComplete?.(
         result.success,
-        result.success ? "Connection successful!" : result.error || "Connection failed"
+        result.message || (result.success ? "Connection successful!" : "Connection failed")
       );
     } catch (error) {
       setTestResult("error");
