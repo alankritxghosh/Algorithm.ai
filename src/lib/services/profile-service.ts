@@ -39,7 +39,7 @@ export interface ProfileUpdate {
  * Get user profile
  */
 export async function getProfile(userId: string): Promise<ProfileRow | null> {
-  const supabase = getSupabaseServer();
+  const supabase = await getSupabaseServer();
   
   const { data, error } = await supabase
     .from("profiles")
@@ -62,7 +62,7 @@ export async function getProfile(userId: string): Promise<ProfileRow | null> {
  * Update user profile
  */
 export async function updateProfile(userId: string, data: ProfileUpdate): Promise<ProfileRow> {
-  const supabase = getSupabaseServer();
+  const supabase = await getSupabaseServer();
   
   const { data: profile, error } = await supabase
     .from("profiles")
@@ -90,7 +90,7 @@ export async function getUserUsage(userId: string): Promise<{
   remaining: number;
   subscription_status: string;
 }> {
-  const supabase = getSupabaseServer();
+  const supabase = await getSupabaseServer();
   
   // Call the RPC function we created
   const { data, error } = await supabase
@@ -131,7 +131,7 @@ export async function getUserUsage(userId: string): Promise<{
  * Get agent count for user
  */
 export async function getAgentCount(userId: string): Promise<{ total: number; deployed: number }> {
-  const supabase = getSupabaseServer();
+  const supabase = await getSupabaseServer();
   
   // Get total agents
   const { count: total, error: totalError } = await supabase
@@ -156,7 +156,7 @@ export async function getAgentCount(userId: string): Promise<{ total: number; de
  * Get execution count for user (this month)
  */
 export async function getExecutionCount(userId: string): Promise<number> {
-  const supabase = getSupabaseServer();
+  const supabase = await getSupabaseServer();
   
   const startOfMonth = new Date();
   startOfMonth.setDate(1);

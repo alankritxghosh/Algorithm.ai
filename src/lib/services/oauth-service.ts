@@ -135,7 +135,7 @@ export async function refreshGoogleToken(refreshToken: string): Promise<{
  * Get user's OAuth tokens
  */
 export async function getUserOAuthTokens(userId: string): Promise<OAuthToken[]> {
-  const supabase = getSupabaseServer();
+  const supabase = await getSupabaseServer();
   
   const { data, error } = await supabase
     .from("oauth_tokens")
@@ -154,7 +154,7 @@ export async function getUserOAuthTokens(userId: string): Promise<OAuthToken[]> 
  * Get OAuth token for a specific provider
  */
 export async function getOAuthToken(userId: string, provider: string): Promise<OAuthToken | null> {
-  const supabase = getSupabaseServer();
+  const supabase = await getSupabaseServer();
   
   const { data, error } = await supabase
     .from("oauth_tokens")
@@ -188,7 +188,7 @@ export async function saveOAuthToken(
     token_type?: string;
   }
 ): Promise<OAuthToken> {
-  const supabase = getSupabaseServer();
+  const supabase = await getSupabaseServer();
   
   const expiresAt = tokens.expires_in
     ? new Date(Date.now() + tokens.expires_in * 1000).toISOString()
@@ -223,7 +223,7 @@ export async function saveOAuthToken(
  * Delete OAuth token
  */
 export async function deleteOAuthToken(userId: string, provider: string): Promise<void> {
-  const supabase = getSupabaseServer();
+  const supabase = await getSupabaseServer();
   
   const { error } = await supabase
     .from("oauth_tokens")

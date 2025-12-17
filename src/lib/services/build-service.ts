@@ -33,7 +33,7 @@ export interface BuildRow {
  * Get all builds for a user
  */
 export async function getUserBuilds(userId: string): Promise<BuildRow[]> {
-  const supabase = getSupabaseServer();
+  const supabase = await getSupabaseServer();
   
   const { data, error } = await supabase
     .from("builds")
@@ -53,7 +53,7 @@ export async function getUserBuilds(userId: string): Promise<BuildRow[]> {
  * Get a single build
  */
 export async function getBuild(userId: string, buildId: string): Promise<BuildRow | null> {
-  const supabase = getSupabaseServer();
+  const supabase = await getSupabaseServer();
   
   const { data, error } = await supabase
     .from("builds")
@@ -77,7 +77,7 @@ export async function getBuild(userId: string, buildId: string): Promise<BuildRo
  * Get build by conversation ID
  */
 export async function getBuildByConversation(userId: string, conversationId: string): Promise<BuildRow | null> {
-  const supabase = getSupabaseServer();
+  const supabase = await getSupabaseServer();
   
   const { data, error } = await supabase
     .from("builds")
@@ -110,7 +110,7 @@ export async function createBuild(
     state?: BuildState;
   }
 ): Promise<BuildRow> {
-  const supabase = getSupabaseServer();
+  const supabase = await getSupabaseServer();
   
   const { data: build, error } = await supabase
     .from("builds")
@@ -156,7 +156,7 @@ export async function updateBuild(
     deployed_at?: string;
   }
 ): Promise<BuildRow> {
-  const supabase = getSupabaseServer();
+  const supabase = await getSupabaseServer();
   
   const { data: build, error } = await supabase
     .from("builds")
@@ -178,7 +178,7 @@ export async function updateBuild(
  * Delete a build
  */
 export async function deleteBuild(userId: string, buildId: string): Promise<void> {
-  const supabase = getSupabaseServer();
+  const supabase = await getSupabaseServer();
   
   const { error } = await supabase
     .from("builds")
@@ -198,7 +198,7 @@ export async function deleteBuild(userId: string, buildId: string): Promise<void
  * Get deployed builds (agents)
  */
 export async function getDeployedBuilds(userId: string): Promise<BuildRow[]> {
-  const supabase = getSupabaseServer();
+  const supabase = await getSupabaseServer();
   
   const { data, error } = await supabase
     .from("builds")
