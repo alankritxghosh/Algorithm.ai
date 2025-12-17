@@ -338,3 +338,30 @@ export const emptyManifest: ProjectManifest = {
   type: "automation",
   inputs: [],
 };
+
+// ============================================================================
+// AI AGENT RESPONSE SCHEMA - For Flow Graph Changes
+// ============================================================================
+
+/**
+ * AI Agent Response Schema
+ * Used when the AI suggests changes to the workflow graph
+ */
+export const AgentResponseSchema = z.object({
+  chatResponse: z.string(),
+  proposedGraphChanges: z.array(z.object({
+    action: z.enum(['ADD_NODE', 'CONNECT_NODES', 'UPDATE_CONFIG']),
+    nodeType: z.enum(['trigger', 'action', 'logic']).optional(),
+    nodeId: z.string().optional(),
+    service: z.string().optional(),
+    label: z.string().optional(),
+    position: z.object({ x: z.number(), y: z.number() }).optional(),
+    config: z.record(z.string(), z.unknown()).optional(),
+    sourceNodeId: z.string().optional(),
+    targetNodeId: z.string().optional(),
+    rationale: z.string()
+  })).optional()
+});
+
+export type AgentResponse = z.infer<typeof AgentResponseSchema>;
+export type GraphChange = AgentResponse['proposedGraphChanges'] extends (infer U)[] ? U : never;

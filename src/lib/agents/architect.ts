@@ -3,6 +3,8 @@
 import { getGemini3Pro } from "@/lib/ai/gemini-client";
 import { ARCHITECT_SYSTEM_PROMPT } from "@/lib/ai/prompts";
 import type { ProjectManifest } from "@/lib/types/agent-schema";
+import { getAuthUser } from "@/lib/auth/middleware";
+import { trackUsage } from "@/lib/billing";
 
 export interface ArchitectSummary {
   problemStatement: string;
@@ -63,6 +65,10 @@ function sanitizeMermaidDiagram(diagram: string): string {
 export async function generateArchitectSummary(
   manifest: ProjectManifest
 ): Promise<ArchitectSummary> {
+  // Get authenticated user for usage tracking
+  const auth = await getAuthUser();
+  const userId = auth.userId;
+
   try {
     const model = getGemini3Pro();
     
@@ -75,6 +81,14 @@ Analyze this specification and generate the summary in the JSON format specified
 
     const result = await model.generateContent(prompt);
     const responseText = result.response.text();
+    
+    // Track usage for billing (non-blocking)
+    if (userId) {
+      trackUsage(userId, 'gemini-2.0-flash-exp', result.response, undefined, {
+        action: 'architect_summary',
+        manifestGoal: manifest.goal?.slice(0, 100),
+      }).catch(err => console.error('Usage tracking failed:', err));
+    }
     
     // Extract JSON from response
     let parsed: ArchitectSummary;

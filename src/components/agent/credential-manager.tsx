@@ -53,7 +53,17 @@ export function CredentialManager({ agent }: CredentialManagerProps) {
   const [editingCredential, setEditingCredential] = useState<IntegrationCredential | null>(null);
 
   const credentials = useCredentialStore((state) => state.credentials);
+  const isLoading = useCredentialStore((state) => state.isLoading);
+  const hasFetched = useCredentialStore((state) => state.hasFetched);
+  const fetchCredentials = useCredentialStore((state) => state.fetchCredentials);
   const agentIntegrations = agent.manifest?.integrations || [];
+
+  // Fetch credentials from server on mount
+  useEffect(() => {
+    if (!hasFetched) {
+      fetchCredentials();
+    }
+  }, [hasFetched, fetchCredentials]);
 
   // Check which integrations are configured
   const configuredTypes = new Set(credentials.map((c) => c.type));
@@ -113,6 +123,14 @@ export function CredentialManager({ agent }: CredentialManagerProps) {
             Connect your agent to external services by adding API credentials.
           </p>
         </div>
+
+        {/* Loading State */}
+        {isLoading && (
+          <div className="flex items-center justify-center py-8">
+            <Loader2 className="h-6 w-6 animate-spin text-zinc-400" />
+            <span className="ml-2 text-zinc-400">Loading credentials...</span>
+          </div>
+        )}
 
         {/* Missing Integrations Warning */}
         {missingIntegrations.length > 0 && (
@@ -182,24 +200,23 @@ interface CredentialCardProps {
 
 function CredentialCard({ credential, onEdit }: CredentialCardProps) {
   const deleteCredential = useCredentialStore((state) => state.deleteCredential);
-  const getMaskedCredential = useCredentialStore((state) => state.getMaskedCredential);
-  const [masked, setMasked] = useState("••••••••");
   const [isDeleting, setIsDeleting] = useState(false);
 
   const definition = INTEGRATION_REGISTRY[credential.type];
 
-  useEffect(() => {
-    getMaskedCredential(credential.id).then((result) => {
-      if (result) {
-        setMasked(result.masked);
-      }
-    });
-  }, [credential.id, getMaskedCredential]);
+  // Display the masked key from the credential (already masked from server)
+  const masked = credential.encryptedData || "••••••••";
 
   const handleDelete = async () => {
     if (confirm("Are you sure you want to delete this credential? This cannot be undone.")) {
       setIsDeleting(true);
-      deleteCredential(credential.id);
+      try {
+        await deleteCredential(credential.id);
+      } catch (error) {
+        console.error("Failed to delete credential:", error);
+      } finally {
+        setIsDeleting(false);
+      }
     }
   };
 
@@ -312,9 +329,6 @@ function CredentialForm({
 }: CredentialFormProps) {
   const addCredential = useCredentialStore((state) => state.addCredential);
   const updateCredential = useCredentialStore((state) => state.updateCredential);
-  const getDecryptedCredential = useCredentialStore(
-    (state) => state.getDecryptedCredential
-  );
   const bindToNode = useCredentialStore((state) => state.bindToNode);
 
   const [name, setName] = useState(existingCredential?.name || "");
@@ -334,22 +348,8 @@ function CredentialForm({
     ...(definition.optionalFields || []),
   ];
 
-  // Load existing credential data
-  useEffect(() => {
-    if (existingCredential) {
-      getDecryptedCredential(existingCredential.id).then((data) => {
-        if (data) {
-          const formValues: Record<string, string> = {};
-          allFields.forEach((field) => {
-            if (data[field.key]) {
-              formValues[field.key] = data[field.key] as string;
-            }
-          });
-          setFormData(formValues);
-        }
-      });
-    }
-  }, [existingCredential]);
+  // Note: For security, existing credentials are not pre-filled.
+  // User must re-enter credential data when editing.
 
   const handleFieldChange = (key: string, value: string) => {
     setFormData((prev) => ({ ...prev, [key]: value }));

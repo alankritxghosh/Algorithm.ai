@@ -1,7 +1,6 @@
 "use client";
 
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
 import type {
   IntegrationCredential,
   IntegrationType,
@@ -9,31 +8,45 @@ import type {
   NodeCredentialBinding,
   AgentCredentialConfig,
 } from "@/lib/types/agent-schema";
-import { encryptCredential, decryptCredential, maskApiKey } from "@/lib/utils/crypto";
+import { maskApiKey } from "@/lib/utils/crypto";
+
+/**
+ * API response types
+ */
+interface CredentialApiResponse {
+  id: string;
+  integrationType: string;
+  name: string;
+  maskedKey?: string;
+  lastUsed: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
 
 interface CredentialStore {
   // State
   credentials: IntegrationCredential[];
   agentConfigs: AgentCredentialConfig[];
-  isUnlocked: boolean;
+  isLoading: boolean;
+  error: string | null;
+  hasFetched: boolean;
 
-  // Initialization
-  unlock: () => void;
-  lock: () => void;
+  // Data Fetching
+  fetchCredentials: () => Promise<void>;
+  clearError: () => void;
 
-  // CRUD Operations
+  // CRUD Operations (now via API)
   addCredential: (
     type: IntegrationType,
     name: string,
     data: CredentialData
   ) => Promise<string>;
   updateCredential: (id: string, data: CredentialData) => Promise<void>;
-  deleteCredential: (id: string) => void;
+  deleteCredential: (id: string) => Promise<void>;
   getCredential: (id: string) => IntegrationCredential | null;
-  getDecryptedCredential: (id: string) => Promise<CredentialData | null>;
-  updateLastUsed: (id: string) => void;
+  testCredential: (id: string) => Promise<{ success: boolean; message: string }>;
 
-  // Binding Operations
+  // Binding Operations (local state for UI)
   bindToNode: (
     agentId: string,
     nodeId: string,
@@ -49,7 +62,6 @@ interface CredentialStore {
   getByType: (type: IntegrationType) => IntegrationCredential[];
   hasCredentialFor: (integrationName: string) => boolean;
   getCredentialForIntegration: (integrationName: string) => IntegrationCredential | null;
-  getMaskedCredential: (id: string) => Promise<{ key: string; masked: string } | null>;
 }
 
 /**
@@ -80,100 +92,231 @@ function normalizeIntegrationName(name: string): IntegrationType | null {
   return mapping[normalized] || null;
 }
 
-export const useCredentialStore = create<CredentialStore>()(
-  persist(
-    (set, get) => ({
-      // Initial state
-      credentials: [],
-      agentConfigs: [],
-      isUnlocked: false,
+/**
+ * Convert API response to IntegrationCredential
+ */
+function apiResponseToCredential(response: CredentialApiResponse): IntegrationCredential {
+  return {
+    id: response.id,
+    type: response.integrationType as IntegrationType,
+    name: response.name,
+    encryptedData: response.maskedKey || "••••••••",
+    lastUsed: response.lastUsed ? new Date(response.lastUsed) : undefined,
+    createdAt: new Date(response.createdAt),
+    updatedAt: new Date(response.updatedAt),
+  };
+}
 
-      // Unlock the store (credentials become usable)
-      unlock: () => {
-        set({ isUnlocked: true });
-      },
+export const useCredentialStore = create<CredentialStore>()((set, get) => ({
+  // Initial state
+  credentials: [],
+  agentConfigs: [],
+  isLoading: false,
+  error: null,
+  hasFetched: false,
 
-      // Lock the store
-      lock: () => {
-        set({ isUnlocked: false });
-      },
+  // Clear error state
+  clearError: () => {
+    set({ error: null });
+  },
 
-      // Add a new credential
-      addCredential: async (type, name, data) => {
-        const id = `cred-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
-        
-        // Encrypt the credential data
-        const encryptedData = await encryptCredential(data);
+  // Fetch credentials from server
+  fetchCredentials: async () => {
+    set({ isLoading: true, error: null });
 
+    try {
+      const response = await fetch("/api/credentials", {
+        method: "GET",
+        headers: {
+          "Content-Type": "application/json",
+        },
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(errorData.error || `Failed to fetch credentials: ${response.status}`);
+      }
+
+      const data = await response.json();
+
+      if (data.success && data.credentials) {
+        const credentials = data.credentials.map(apiResponseToCredential);
+        set({ 
+          credentials, 
+          isLoading: false, 
+          hasFetched: true,
+          error: null,
+        });
+      } else {
+        set({ 
+          credentials: [], 
+          isLoading: false, 
+          hasFetched: true,
+          error: null,
+        });
+      }
+    } catch (error) {
+      console.error("Failed to fetch credentials:", error);
+      set({ 
+        isLoading: false, 
+        hasFetched: true,
+        error: error instanceof Error ? error.message : "Failed to fetch credentials",
+      });
+    }
+  },
+
+  // Add a new credential via API
+  addCredential: async (type, name, data) => {
+    set({ isLoading: true, error: null });
+
+    try {
+      const response = await fetch("/api/credentials", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          integrationType: type,
+          name,
+          data,
+        }),
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(errorData.error || `Failed to create credential: ${response.status}`);
+      }
+
+      const result = await response.json();
+
+      if (result.success && result.credential) {
         const newCredential: IntegrationCredential = {
-          id,
+          id: result.credential.id,
           type,
           name,
-          encryptedData,
-          createdAt: new Date(),
-          updatedAt: new Date(),
+          encryptedData: "••••••••",
+          createdAt: new Date(result.credential.createdAt),
+          updatedAt: new Date(result.credential.updatedAt),
         };
 
         set((state) => ({
           credentials: [...state.credentials, newCredential],
+          isLoading: false,
         }));
 
-        return id;
-      },
+        return result.credential.id;
+      }
 
-      // Update an existing credential
-      updateCredential: async (id, data) => {
-        const encryptedData = await encryptCredential(data);
+      throw new Error("Invalid response from server");
+    } catch (error) {
+      console.error("Failed to add credential:", error);
+      set({ 
+        isLoading: false,
+        error: error instanceof Error ? error.message : "Failed to create credential",
+      });
+      throw error;
+    }
+  },
 
+  // Update an existing credential via API
+  updateCredential: async (id, data) => {
+    set({ isLoading: true, error: null });
+
+    try {
+      const response = await fetch(`/api/credentials/${id}`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ data }),
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(errorData.error || `Failed to update credential: ${response.status}`);
+      }
+
+      const result = await response.json();
+
+      if (result.success && result.credential) {
         set((state) => ({
           credentials: state.credentials.map((cred) =>
             cred.id === id
               ? {
                   ...cred,
-                  encryptedData,
-                  updatedAt: new Date(),
+                  updatedAt: new Date(result.credential.updatedAt),
                 }
               : cred
           ),
+          isLoading: false,
         }));
-      },
+      }
+    } catch (error) {
+      console.error("Failed to update credential:", error);
+      set({ 
+        isLoading: false,
+        error: error instanceof Error ? error.message : "Failed to update credential",
+      });
+      throw error;
+    }
+  },
 
-      // Delete a credential
-      deleteCredential: (id) => {
-        set((state) => ({
-          credentials: state.credentials.filter((cred) => cred.id !== id),
-          // Also remove any bindings that reference this credential
-          agentConfigs: state.agentConfigs.map((config) => ({
-            ...config,
-            bindings: config.bindings.filter((b) => b.credentialId !== id),
-          })),
-        }));
-      },
+  // Delete a credential via API
+  deleteCredential: async (id) => {
+    set({ isLoading: true, error: null });
 
-      // Get credential by ID (encrypted)
-      getCredential: (id) => {
-        const state = get();
-        return state.credentials.find((c) => c.id === id) || null;
-      },
+    try {
+      const response = await fetch(`/api/credentials/${id}`, {
+        method: "DELETE",
+        headers: {
+          "Content-Type": "application/json",
+        },
+      });
 
-      // Get decrypted credential data
-      getDecryptedCredential: async (id) => {
-        const state = get();
-        const credential = state.credentials.find((c) => c.id === id);
-        
-        if (!credential) return null;
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(errorData.error || `Failed to delete credential: ${response.status}`);
+      }
 
-        try {
-          const data = await decryptCredential(credential.encryptedData);
-          return data as CredentialData;
-        } catch (error) {
-          console.error("Failed to decrypt credential:", error);
-          return null;
-        }
-      },
+      set((state) => ({
+        credentials: state.credentials.filter((cred) => cred.id !== id),
+        // Also remove any bindings that reference this credential
+        agentConfigs: state.agentConfigs.map((config) => ({
+          ...config,
+          bindings: config.bindings.filter((b) => b.credentialId !== id),
+        })),
+        isLoading: false,
+      }));
+    } catch (error) {
+      console.error("Failed to delete credential:", error);
+      set({ 
+        isLoading: false,
+        error: error instanceof Error ? error.message : "Failed to delete credential",
+      });
+      throw error;
+    }
+  },
 
-      // Update last used timestamp
-      updateLastUsed: (id) => {
+  // Get credential by ID (from local state)
+  getCredential: (id) => {
+    const state = get();
+    return state.credentials.find((c) => c.id === id) || null;
+  },
+
+  // Test a credential connection via API
+  testCredential: async (id) => {
+    try {
+      const response = await fetch(`/api/credentials/${id}/test`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+      });
+
+      const result = await response.json();
+
+      if (result.success) {
+        // Update last used timestamp locally
         set((state) => ({
           credentials: state.credentials.map((cred) =>
             cred.id === id
@@ -181,204 +324,133 @@ export const useCredentialStore = create<CredentialStore>()(
               : cred
           ),
         }));
-      },
+      }
 
-      // Bind a credential to a workflow node
-      bindToNode: (agentId, nodeId, credentialId, integrationName) => {
-        set((state) => {
-          const existingConfig = state.agentConfigs.find(
-            (c) => c.agentId === agentId
-          );
+      return {
+        success: result.success,
+        message: result.success 
+          ? result.message || "Connection successful" 
+          : result.error || "Connection failed",
+      };
+    } catch (error) {
+      return {
+        success: false,
+        message: error instanceof Error ? error.message : "Test failed",
+      };
+    }
+  },
 
-          const newBinding: NodeCredentialBinding = {
-            nodeId,
-            credentialId,
-            integrationName,
-          };
+  // Bind a credential to a workflow node (local state for UI)
+  bindToNode: (agentId, nodeId, credentialId, integrationName) => {
+    set((state) => {
+      const existingConfig = state.agentConfigs.find(
+        (c) => c.agentId === agentId
+      );
 
-          if (existingConfig) {
-            // Update existing config
-            return {
-              agentConfigs: state.agentConfigs.map((config) =>
-                config.agentId === agentId
-                  ? {
-                      ...config,
-                      bindings: [
-                        ...config.bindings.filter((b) => b.nodeId !== nodeId),
-                        newBinding,
-                      ],
-                      updatedAt: new Date(),
-                    }
-                  : config
-              ),
-            };
-          } else {
-            // Create new config
-            const newConfig: AgentCredentialConfig = {
-              agentId,
-              bindings: [newBinding],
-              updatedAt: new Date(),
-            };
-            return {
-              agentConfigs: [...state.agentConfigs, newConfig],
-            };
-          }
-        });
-      },
+      const newBinding: NodeCredentialBinding = {
+        nodeId,
+        credentialId,
+        integrationName,
+      };
 
-      // Unbind a credential from a node
-      unbindNode: (agentId, nodeId) => {
-        set((state) => ({
+      if (existingConfig) {
+        return {
           agentConfigs: state.agentConfigs.map((config) =>
             config.agentId === agentId
               ? {
                   ...config,
-                  bindings: config.bindings.filter((b) => b.nodeId !== nodeId),
+                  bindings: [
+                    ...config.bindings.filter((b) => b.nodeId !== nodeId),
+                    newBinding,
+                  ],
                   updatedAt: new Date(),
                 }
               : config
           ),
-        }));
-      },
+        };
+      } else {
+        const newConfig: AgentCredentialConfig = {
+          agentId,
+          bindings: [newBinding],
+          updatedAt: new Date(),
+        };
+        return {
+          agentConfigs: [...state.agentConfigs, newConfig],
+        };
+      }
+    });
+  },
 
-      // Get binding for a specific node
-      getNodeBinding: (agentId, nodeId) => {
-        const state = get();
-        const config = state.agentConfigs.find((c) => c.agentId === agentId);
-        if (!config) return null;
-        return config.bindings.find((b) => b.nodeId === nodeId) || null;
-      },
+  // Unbind a credential from a node
+  unbindNode: (agentId, nodeId) => {
+    set((state) => ({
+      agentConfigs: state.agentConfigs.map((config) =>
+        config.agentId === agentId
+          ? {
+              ...config,
+              bindings: config.bindings.filter((b) => b.nodeId !== nodeId),
+              updatedAt: new Date(),
+            }
+          : config
+      ),
+    }));
+  },
 
-      // Get all bindings for an agent
-      getAgentBindings: (agentId) => {
-        const state = get();
-        const config = state.agentConfigs.find((c) => c.agentId === agentId);
-        return config?.bindings || [];
-      },
+  // Get binding for a specific node
+  getNodeBinding: (agentId, nodeId) => {
+    const state = get();
+    const config = state.agentConfigs.find((c) => c.agentId === agentId);
+    if (!config) return null;
+    return config.bindings.find((b) => b.nodeId === nodeId) || null;
+  },
 
-      // Clear all bindings for an agent
-      clearAgentBindings: (agentId) => {
-        set((state) => ({
-          agentConfigs: state.agentConfigs.filter((c) => c.agentId !== agentId),
-        }));
-      },
+  // Get all bindings for an agent
+  getAgentBindings: (agentId) => {
+    const state = get();
+    const config = state.agentConfigs.find((c) => c.agentId === agentId);
+    return config?.bindings || [];
+  },
 
-      // Get all credentials of a specific type
-      getByType: (type) => {
-        const state = get();
-        return state.credentials.filter((c) => c.type === type);
-      },
+  // Clear all bindings for an agent
+  clearAgentBindings: (agentId) => {
+    set((state) => ({
+      agentConfigs: state.agentConfigs.filter((c) => c.agentId !== agentId),
+    }));
+  },
 
-      // Check if there's a credential for a given integration name
-      hasCredentialFor: (integrationName) => {
-        const state = get();
-        const integrationType = normalizeIntegrationName(integrationName);
-        
-        if (!integrationType) {
-          // Check by name match
-          return state.credentials.some(
-            (c) => c.name.toLowerCase() === integrationName.toLowerCase()
-          );
-        }
+  // Get all credentials of a specific type
+  getByType: (type) => {
+    const state = get();
+    return state.credentials.filter((c) => c.type === type);
+  },
 
-        return state.credentials.some((c) => c.type === integrationType);
-      },
-
-      // Get credential for a given integration name
-      getCredentialForIntegration: (integrationName) => {
-        const state = get();
-        const integrationType = normalizeIntegrationName(integrationName);
-
-        if (!integrationType) {
-          return (
-            state.credentials.find(
-              (c) => c.name.toLowerCase() === integrationName.toLowerCase()
-            ) || null
-          );
-        }
-
-        return state.credentials.find((c) => c.type === integrationType) || null;
-      },
-
-      // Get masked version of API key for display
-      getMaskedCredential: async (id) => {
-        const state = get();
-        const credential = state.credentials.find((c) => c.id === id);
-        
-        if (!credential) return null;
-
-        try {
-          const data = await decryptCredential(credential.encryptedData);
-          const keyValue = (data as CredentialData).apiKey || 
-                           (data as CredentialData).accessToken || 
-                           "";
-          return {
-            key: "apiKey",
-            masked: maskApiKey(keyValue),
-          };
-        } catch {
-          return null;
-        }
-      },
-    }),
-    {
-      name: "credential-storage",
-      storage: {
-        getItem: (name) => {
-          if (typeof window === "undefined") return null;
-          
-          const str = localStorage.getItem(name);
-          if (!str) return null;
-
-          try {
-            const parsed = JSON.parse(str);
-            return {
-              ...parsed,
-              state: {
-                ...parsed.state,
-                credentials: (parsed.state.credentials || []).map((c: any) => ({
-                  ...c,
-                  createdAt: new Date(c.createdAt),
-                  updatedAt: new Date(c.updatedAt),
-                  lastUsed: c.lastUsed ? new Date(c.lastUsed) : undefined,
-                })),
-                agentConfigs: (parsed.state.agentConfigs || []).map((c: any) => ({
-                  ...c,
-                  updatedAt: new Date(c.updatedAt),
-                })),
-              },
-            };
-          } catch {
-            return null;
-          }
-        },
-        setItem: (name, value) => {
-          if (typeof window === "undefined") return;
-
-          const serialized = {
-            ...value,
-            state: {
-              ...value.state,
-              credentials: value.state.credentials.map((c: IntegrationCredential) => ({
-                ...c,
-                createdAt: c.createdAt.toISOString(),
-                updatedAt: c.updatedAt.toISOString(),
-                lastUsed: c.lastUsed?.toISOString(),
-              })),
-              agentConfigs: value.state.agentConfigs.map((c: AgentCredentialConfig) => ({
-                ...c,
-                updatedAt: c.updatedAt.toISOString(),
-              })),
-            },
-          };
-          localStorage.setItem(name, JSON.stringify(serialized));
-        },
-        removeItem: (name) => {
-          if (typeof window !== "undefined") {
-            localStorage.removeItem(name);
-          }
-        },
-      },
+  // Check if there's a credential for a given integration name
+  hasCredentialFor: (integrationName) => {
+    const state = get();
+    const integrationType = normalizeIntegrationName(integrationName);
+    
+    if (!integrationType) {
+      return state.credentials.some(
+        (c) => c.name.toLowerCase() === integrationName.toLowerCase()
+      );
     }
-  )
-);
+
+    return state.credentials.some((c) => c.type === integrationType);
+  },
+
+  // Get credential for a given integration name
+  getCredentialForIntegration: (integrationName) => {
+    const state = get();
+    const integrationType = normalizeIntegrationName(integrationName);
+
+    if (!integrationType) {
+      return (
+        state.credentials.find(
+          (c) => c.name.toLowerCase() === integrationName.toLowerCase()
+        ) || null
+      );
+    }
+
+    return state.credentials.find((c) => c.type === integrationType) || null;
+  },
+}));

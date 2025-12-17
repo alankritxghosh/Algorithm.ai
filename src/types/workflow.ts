@@ -375,5 +375,7 @@ export interface IntegrationActivityResult {
   stepId: string;
   output: unknown;
   error?: string;
+  /** Human-friendly status message */
+  message?: string;
   durationMs: number;
 }

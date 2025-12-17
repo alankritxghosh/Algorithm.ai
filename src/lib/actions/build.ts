@@ -3,6 +3,8 @@
 import { getGemini3Pro } from "@/lib/ai/gemini-client";
 import type { ProjectManifest, AgentNode, AgentEdge, GauntletResult } from "@/lib/types/agent-schema";
 import { runGauntlet } from "@/lib/agents/gauntlet";
+import { getAuthUser } from "@/lib/auth/middleware";
+import { trackUsage } from "@/lib/billing";
 
 /**
  * Generate agent code (server action)
@@ -39,6 +41,10 @@ export async function generateNodesAction(
  * Generate agent code using Gemini (TypeScript for Next.js runtime)
  */
 async function generateAgentCode(manifest: ProjectManifest): Promise<string> {
+  // Get authenticated user for usage tracking
+  const auth = await getAuthUser();
+  const userId = auth.userId;
+
   const model = getGemini3Pro();
 
   const integrationsList = manifest.integrations.length > 0 
@@ -83,6 +89,14 @@ IMPORTANT: Return ONLY TypeScript code. No markdown, no explanations, no code bl
   try {
     const result = await model.generateContent(prompt);
     let code = result.response.text();
+
+    // Track usage for billing (non-blocking)
+    if (userId) {
+      trackUsage(userId, 'gemini-2.0-flash-exp', result.response, undefined, {
+        action: 'code_generation',
+        manifestGoal: manifest.goal?.slice(0, 100),
+      }).catch(err => console.error('Usage tracking failed:', err));
+    }
 
     // Clean up the response (remove markdown code blocks if present)
     code = code
@@ -265,6 +279,10 @@ export default async function execute({ input }: AgentInput): Promise<AgentOutpu
  * Generate workflow definition
  */
 async function generateWorkflow(manifest: ProjectManifest): Promise<string> {
+  // Get authenticated user for usage tracking
+  const auth = await getAuthUser();
+  const userId = auth.userId;
+
   const model = getGemini3Pro();
 
   const integrationsList = manifest.integrations.join(", ") || "None";
@@ -309,6 +327,14 @@ Return ONLY valid JSON. No markdown, no explanations, no code blocks.`;
   try {
     const result = await model.generateContent(prompt);
     let workflow = result.response.text();
+
+    // Track usage for billing (non-blocking)
+    if (userId) {
+      trackUsage(userId, 'gemini-2.0-flash-exp', result.response, undefined, {
+        action: 'workflow_generation',
+        manifestGoal: manifest.goal?.slice(0, 100),
+      }).catch(err => console.error('Usage tracking failed:', err));
+    }
 
     // Extract JSON if wrapped in markdown
     const jsonMatch = workflow.match(/\{[\s\S]*\}/);

@@ -3,6 +3,8 @@
 import { ProjectManifestSchema, type PartialManifest } from "@/lib/types/agent-schema";
 import { getGemini25Pro } from "@/lib/ai/gemini-client";
 import { INTERVIEWER_SYSTEM_PROMPT, MAX_INTERVIEW_QUESTIONS } from "@/lib/ai/prompts";
+import { getAuthUser } from "@/lib/auth/middleware";
+import { trackUsage } from "@/lib/billing";
 
 /**
  * Server Action: Process Interview Message
@@ -13,6 +15,7 @@ import { INTERVIEWER_SYSTEM_PROMPT, MAX_INTERVIEW_QUESTIONS } from "@/lib/ai/pro
  * 3. Extracts structured manifest updates
  * 4. Generates next question
  * 5. Determines if ready for sign-off (forced after 5 questions)
+ * 6. Tracks usage for billing
  */
 export async function processInterviewMessage(
   userMessage: string,
@@ -23,6 +26,10 @@ export async function processInterviewMessage(
   response: string;
   nextPhase: "PROBING" | "READY_FOR_SIGNOFF";
 }> {
+  // Get authenticated user for usage tracking
+  const auth = await getAuthUser();
+  const userId = auth.userId;
+
   try {
     const model = getGemini25Pro();
     
@@ -51,6 +58,14 @@ Analyze the user's message and respond with the JSON format specified above.${is
 
     const result = await model.generateContent(prompt);
     const responseText = result.response.text();
+    
+    // Track usage for billing (non-blocking)
+    if (userId) {
+      trackUsage(userId, 'gemini-2.0-flash-exp', result.response, undefined, {
+        action: 'interview',
+        userMessage: userMessage.slice(0, 100), // First 100 chars for context
+      }).catch(err => console.error('Usage tracking failed:', err));
+    }
     
     // Extract JSON from response
     let parsed: {

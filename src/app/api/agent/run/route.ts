@@ -25,6 +25,7 @@ import { ProjectManifestSchema } from "@/lib/types/agent-schema";
 import { z } from "zod";
 import { getAuthUser, isAuthRequired } from "@/lib/auth/middleware";
 import { createLogger } from "@/lib/utils/logger";
+import { resolveWorkflowCredentials } from "@/lib/services/credential-resolver";
 
 const log = createLogger("agent-run-api");
 
@@ -108,7 +109,10 @@ const RunAgentRequestSchema = z.object({
       typeof val === 'string' ? new Date(val) : val
     ),
   }),
-  credentials: z.record(z.record(z.string().optional())),
+  // Credentials are now optional - server will resolve them from user's stored credentials
+  credentials: z.record(z.record(z.string().optional())).optional(),
+  // Agent ID for credential binding lookups
+  agentId: z.string().optional(),
   initialInput: z.record(z.unknown()).optional(),
   async: z.boolean().optional().default(true),
 });
@@ -293,11 +297,42 @@ export async function POST(request: NextRequest): Promise<NextResponse<RunAgentR
     console.log(`[API] Steps: ${workflowDefinition.steps.length}`);
     console.log(`[API] Mode: ${isAsync ? "async" : "sync"}`);
     
+    // Resolve credentials from server if not provided by client
+    let resolvedCredentials = credentials || {};
+    
+    // Get authenticated user for credential resolution
+    const auth = await getAuthUser();
+    
+    if (auth.authenticated && auth.userId) {
+      // Use agent ID from request, or fall back to workflow definition ID
+      const effectiveAgentId = parseResult.data.agentId || workflowDefinition.id;
+      
+      try {
+        // Resolve credentials from user's stored credentials
+        const serverCredentials = await resolveWorkflowCredentials(
+          auth.userId,
+          effectiveAgentId,
+          workflowDefinition as unknown as WorkflowDefinition
+        );
+        
+        // Merge: client-provided credentials override server-resolved ones
+        resolvedCredentials = {
+          ...serverCredentials,
+          ...resolvedCredentials,
+        };
+        
+        console.log(`[API] Resolved ${Object.keys(serverCredentials).length} credentials from server`);
+      } catch (error) {
+        console.warn("[API] Failed to resolve credentials from server:", error);
+        // Continue with client-provided credentials
+      }
+    }
+    
     // Prepare workflow input
     const workflowInput: WorkflowExecutionInput = {
       manifest,
       workflowDefinition: workflowDefinition as unknown as WorkflowDefinition,
-      credentials,
+      credentials: resolvedCredentials,
       initialInput: initialInput || {},
       executionId,
     };

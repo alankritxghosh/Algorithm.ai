@@ -26,6 +26,7 @@ import {
   executeCustomHttp,
 } from "@/lib/integrations/handlers";
 import { isIntegrationStep } from "@/types/workflow";
+import { getStepMessage } from "@/lib/utils/workflow-messages";
 
 // =============================================================================
 // INTEGRATION HANDLER FACTORY
@@ -316,6 +317,7 @@ export async function executeIntegrationActivity(
       success: true,
       stepId: step.id,
       output: result.data,
+      message: getStepMessage(step, "completed"),
       durationMs,
     };
     

@@ -2,6 +2,8 @@
 
 import { getGemini3Pro } from "@/lib/ai/gemini-client";
 import type { ProjectManifest } from "@/lib/types/agent-schema";
+import { getAuthUser } from "@/lib/auth/middleware";
+import { trackUsage } from "@/lib/billing";
 
 /**
  * Analyze an error and provide insights
@@ -11,6 +13,10 @@ export async function analyzeError(
   errorMessage: string,
   manifest: ProjectManifest
 ): Promise<{ analysis: string; suggestedFix?: string }> {
+  // Get authenticated user for usage tracking
+  const auth = await getAuthUser();
+  const userId = auth.userId;
+
   const model = getGemini3Pro();
 
   const prompt = `Analyze this error in an AI agent and provide debugging insights.
@@ -37,6 +43,14 @@ Be concise and actionable.`;
     const result = await model.generateContent(prompt);
     const response = result.response.text();
 
+    // Track usage for billing (non-blocking)
+    if (userId) {
+      trackUsage(userId, 'gemini-2.0-flash-exp', result.response, undefined, {
+        action: 'error_analysis',
+        manifestGoal: manifest.goal?.slice(0, 100),
+      }).catch(err => console.error('Usage tracking failed:', err));
+    }
+
     return {
       analysis: response,
     };
@@ -56,6 +70,10 @@ export async function applyHotfix(
   userFeedback: string,
   manifest: ProjectManifest
 ): Promise<{ success: boolean; newCode?: string; version?: string; error?: string }> {
+  // Get authenticated user for usage tracking
+  const auth = await getAuthUser();
+  const userId = auth.userId;
+
   const model = getGemini3Pro();
 
   const prompt = `You are an expert TypeScript developer. The user reported an issue with their AI agent and you need to fix it.
@@ -78,6 +96,15 @@ Fix the code to address the user's feedback. Return ONLY the corrected TypeScrip
   try {
     const result = await model.generateContent(prompt);
     let newCode = result.response.text();
+
+    // Track usage for billing (non-blocking)
+    if (userId) {
+      trackUsage(userId, 'gemini-2.0-flash-exp', result.response, undefined, {
+        action: 'hotfix_application',
+        manifestGoal: manifest.goal?.slice(0, 100),
+        userFeedback: userFeedback.slice(0, 100),
+      }).catch(err => console.error('Usage tracking failed:', err));
+    }
 
     // Clean up markdown if present
     newCode = newCode

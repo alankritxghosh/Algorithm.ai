@@ -41,3 +41,30 @@
   }
 }
 
+/* ============================================================================
+   TACTICAL VOID ANIMATIONS & UTILITIES
+   ============================================================================ */
+
+@keyframes packetFlow {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: -20;
+  }
+}
+
+.packet-edge-animated {
+  animation: packetFlow 1s linear infinite;
+}
+
+@layer utilities {
+  .tactical-glow {
+    box-shadow: 0 0 20px rgba(99, 102, 241, 0.15);
+  }
+  
+  .backdrop-blur-tactical {
+    backdrop-filter: blur(12px);
+  }
+}
+

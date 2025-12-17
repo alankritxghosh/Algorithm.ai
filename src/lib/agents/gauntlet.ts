@@ -2,6 +2,8 @@
 
 import { getGemini3Pro } from "@/lib/ai/gemini-client";
 import type { ProjectManifest, GauntletTestCase, GauntletResult } from "@/lib/types/agent-schema";
+import { getAuthUser } from "@/lib/auth/middleware";
+import { trackUsage } from "@/lib/billing";
 
 const MAX_CORRECTION_ATTEMPTS = 2;
 
@@ -15,8 +17,12 @@ export async function runGauntlet(
   agentCode: string,
   manifest: ProjectManifest
 ): Promise<GauntletResult> {
+  // Get authenticated user for usage tracking
+  const auth = await getAuthUser();
+  const userId = auth.userId;
+
   try {
-    const testCases = await generateTestCases(manifest);
+    const testCases = await generateTestCases(manifest, userId);
     let currentCode = agentCode;
     let attempts = 0;
     
@@ -56,7 +62,7 @@ export async function runGauntlet(
       // Attempt self-correction (only once in MVP to save time)
       if (attempts < MAX_CORRECTION_ATTEMPTS) {
         try {
-          const correctedCode = await selfCorrectCode(currentCode, failedTests, manifest);
+          const correctedCode = await selfCorrectCode(currentCode, failedTests, manifest, userId);
           if (correctedCode && correctedCode !== currentCode) {
             currentCode = correctedCode;
           }
@@ -72,7 +78,7 @@ export async function runGauntlet(
       console.log("Gauntlet: MVP fallback - passing due to valid structure");
       return {
         passed: true,
-        testCases: (await generateTestCases(manifest)).map(tc => ({
+        testCases: (await generateTestCases(manifest, userId)).map(tc => ({
           ...tc,
           passed: true,
           error: undefined,
@@ -143,7 +149,7 @@ function performBasicStructuralCheck(code: string): { valid: boolean; errors: st
 /**
  * Generate synthetic test cases based on the manifest
  */
-async function generateTestCases(manifest: ProjectManifest): Promise<GauntletTestCase[]> {
+async function generateTestCases(manifest: ProjectManifest, userId: string | null): Promise<GauntletTestCase[]> {
   const model = getGemini3Pro();
   
   const prompt = `You are a QA engineer. Generate exactly 3 synthetic test cases for this AI agent.
@@ -178,6 +184,14 @@ Return ONLY valid JSON. No markdown, no explanations.`;
   try {
     const result = await model.generateContent(prompt);
     let response = result.response.text();
+    
+    // Track usage for billing (non-blocking)
+    if (userId) {
+      trackUsage(userId, 'gemini-2.0-flash-exp', result.response, undefined, {
+        action: 'gauntlet_test_generation',
+        manifestGoal: manifest.goal?.slice(0, 100),
+      }).catch(err => console.error('Usage tracking failed:', err));
+    }
     
     // Extract JSON if wrapped in markdown
     const jsonMatch = response.match(/\[[\s\S]*\]/);
@@ -394,7 +408,8 @@ function checkIntegrations(code: string, manifest: ProjectManifest): string[] {
 async function selfCorrectCode(
   currentCode: string,
   failedTests: GauntletTestCase[],
-  manifest: ProjectManifest
+  manifest: ProjectManifest,
+  userId: string | null
 ): Promise<string> {
   const model = getGemini3Pro();
   
@@ -429,6 +444,14 @@ Return ONLY the corrected TypeScript code. No markdown, no explanations.`;
   try {
     const result = await model.generateContent(prompt);
     let correctedCode = result.response.text();
+    
+    // Track usage for billing (non-blocking)
+    if (userId) {
+      trackUsage(userId, 'gemini-2.0-flash-exp', result.response, undefined, {
+        action: 'gauntlet_self_correction',
+        manifestGoal: manifest.goal?.slice(0, 100),
+      }).catch(err => console.error('Usage tracking failed:', err));
+    }
     
     // Clean up markdown if present
     correctedCode = correctedCode
