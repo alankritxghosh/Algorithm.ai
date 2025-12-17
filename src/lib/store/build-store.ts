@@ -8,6 +8,8 @@ interface BuildStore {
   // State
   builds: AgentBuild[];
   currentBuildId: string | null;
+  isSyncing: boolean;
+  hasFetchedFromServer: boolean;
 
   // Actions
   createBuild: (conversationId: string, manifest: any) => string;
@@ -26,6 +28,12 @@ interface BuildStore {
   updateBuildManifest: (id: string, manifest: ProjectManifest) => void;
   setCurrentBuild: (id: string | null) => void;
   deleteBuild: (id: string) => void;
+  
+  // Server sync
+  fetchFromServer: () => Promise<void>;
+  syncToServer: (id: string) => Promise<void>;
+  createOnServer: (conversationId: string, manifest: any) => Promise<string | null>;
+  deleteOnServer: (id: string) => Promise<void>;
 }
 
 export const useBuildStore = create<BuildStore>()(
@@ -34,6 +42,8 @@ export const useBuildStore = create<BuildStore>()(
       // Initial state
       builds: [],
       currentBuildId: null,
+      isSyncing: false,
+      hasFetchedFromServer: false,
 
       // Create a new build
       createBuild: (conversationId, manifest) => {
@@ -56,6 +66,18 @@ export const useBuildStore = create<BuildStore>()(
           currentBuildId: id,
         }));
 
+        // Create on server in background
+        get().createOnServer(conversationId, manifest).then((serverId) => {
+          if (serverId) {
+            set((state) => ({
+              builds: state.builds.map((b) =>
+                b.id === id ? { ...b, id: serverId } : b
+              ),
+              currentBuildId: state.currentBuildId === id ? serverId : state.currentBuildId,
+            }));
+          }
+        });
+
         return id;
       },
 
@@ -73,6 +95,7 @@ export const useBuildStore = create<BuildStore>()(
               : build
           ),
         }));
+        get().syncToServer(id);
       },
 
       // Add build log
@@ -109,6 +132,7 @@ export const useBuildStore = create<BuildStore>()(
               : build
           ),
         }));
+        get().syncToServer(id);
       },
 
       // Update build workflow
@@ -124,9 +148,10 @@ export const useBuildStore = create<BuildStore>()(
               : build
           ),
         }));
+        get().syncToServer(id);
       },
 
-      // Update build nodes and edges (for ReactFlow visualization)
+      // Update build nodes and edges
       updateBuildNodes: (id, nodes, edges) => {
         set((state) => ({
           builds: state.builds.map((build) =>
@@ -140,9 +165,10 @@ export const useBuildStore = create<BuildStore>()(
               : build
           ),
         }));
+        get().syncToServer(id);
       },
 
-      // Update build version (for hotfix deployments)
+      // Update build version
       updateBuildVersion: (id, version) => {
         set((state) => ({
           builds: state.builds.map((build) =>
@@ -155,6 +181,7 @@ export const useBuildStore = create<BuildStore>()(
               : build
           ),
         }));
+        get().syncToServer(id);
       },
 
       // Mark build as deployed
@@ -170,6 +197,7 @@ export const useBuildStore = create<BuildStore>()(
               : build
           ),
         }));
+        get().syncToServer(id);
       },
 
       // Get build by ID
@@ -190,7 +218,7 @@ export const useBuildStore = create<BuildStore>()(
         return state.builds.filter((b) => b.state === "COMPLETED" && b.deployedAt);
       },
 
-      // Get all builds sorted by updatedAt (most recent first)
+      // Get all builds sorted by updatedAt
       getAllBuilds: () => {
         const state = get();
         return [...state.builds].sort((a, b) => 
@@ -214,7 +242,6 @@ export const useBuildStore = create<BuildStore>()(
                   manifest: {
                     ...build.manifest,
                     ...manifest,
-                    // Properly merge arrays
                     integrations: manifest.integrations || build.manifest.integrations,
                     triggers: manifest.triggers || build.manifest.triggers,
                     required_capabilities: manifest.required_capabilities || build.manifest.required_capabilities,
@@ -225,6 +252,7 @@ export const useBuildStore = create<BuildStore>()(
               : build
           ),
         }));
+        get().syncToServer(id);
       },
 
       // Set current build
@@ -238,6 +266,110 @@ export const useBuildStore = create<BuildStore>()(
           builds: state.builds.filter((b) => b.id !== id),
           currentBuildId: state.currentBuildId === id ? null : state.currentBuildId,
         }));
+        get().deleteOnServer(id);
+      },
+
+      // === SERVER SYNC METHODS ===
+
+      fetchFromServer: async () => {
+        if (get().isSyncing) return;
+        
+        set({ isSyncing: true });
+        
+        try {
+          const response = await fetch("/api/builds");
+          if (response.ok) {
+            const data = await response.json();
+            if (data.success && data.builds) {
+              const serverBuilds: AgentBuild[] = data.builds.map((b: any) => ({
+                id: b.id,
+                conversationId: b.conversation_id,
+                manifest: b.manifest,
+                state: b.state,
+                code: b.code,
+                workflow: b.workflow,
+                nodes: b.nodes || [],
+                edges: b.edges || [],
+                logs: b.logs || [],
+                version: b.version || "1.0.0",
+                createdAt: new Date(b.created_at),
+                updatedAt: new Date(b.updated_at),
+                completedAt: b.completed_at ? new Date(b.completed_at) : undefined,
+                deployedAt: b.deployed_at ? new Date(b.deployed_at) : undefined,
+              }));
+
+              set((state) => {
+                // Merge with local builds
+                const localOnlyBuilds = state.builds.filter(
+                  (local) => !serverBuilds.some((server) => server.id === local.id)
+                );
+                
+                return {
+                  builds: [...serverBuilds, ...localOnlyBuilds],
+                  hasFetchedFromServer: true,
+                };
+              });
+            }
+          }
+        } catch (error) {
+          console.error("Failed to fetch builds from server:", error);
+        } finally {
+          set({ isSyncing: false });
+        }
+      },
+
+      syncToServer: async (id) => {
+        const build = get().builds.find((b) => b.id === id);
+        if (!build) return;
+
+        try {
+          await fetch(`/api/builds/${id}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              state: build.state,
+              code: build.code,
+              workflow: build.workflow,
+              nodes: build.nodes,
+              edges: build.edges,
+              version: build.version,
+              logs: build.logs,
+              manifest: build.manifest,
+              completed_at: build.completedAt?.toISOString(),
+              deployed_at: build.deployedAt?.toISOString(),
+            }),
+          });
+        } catch (error) {
+          console.error("Failed to sync build to server:", error);
+        }
+      },
+
+      createOnServer: async (conversationId, manifest) => {
+        try {
+          const response = await fetch("/api/builds", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ conversationId, manifest }),
+          });
+
+          if (response.ok) {
+            const result = await response.json();
+            if (result.success && result.build) {
+              return result.build.id;
+            }
+          }
+        } catch (error) {
+          console.error("Failed to create build on server:", error);
+        }
+        return null;
+      },
+
+      deleteOnServer: async (id) => {
+        try {
+          await fetch(`/api/builds/${id}`, { method: "DELETE" });
+        } catch (error) {
+          console.error("Failed to delete build on server:", error);
+        }
       },
     }),
     {
@@ -298,4 +430,3 @@ export const useBuildStore = create<BuildStore>()(
     }
   )
 );
-
