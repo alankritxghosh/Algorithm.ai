@@ -125,9 +125,9 @@ export function ChatInterface() {
           <h2 className="text-lg font-semibold text-zinc-100">Agent Builder</h2>
           <Button
             onClick={handleForceBuild}
-            variant="ghost"
+            variant="destructive"
             size="sm"
-            className="flex items-center gap-2 text-violet-400 hover:text-violet-300 hover:bg-violet-500/10"
+            className="flex items-center gap-2"
           >
             <Zap className="h-4 w-4" />
             <span>Force Build</span>

@@ -2,6 +2,7 @@
 
 import { WorkflowEditor } from "@/components/canvas/workflow-editor";
 import { EnhancedChatInterface } from "@/components/commander/enhanced-chat";
+import { SignOffCard } from "@/components/interview/sign-off-card";
 import { useInterviewStore } from "@/lib/store/interview-store";
 import { useConversationStore } from "@/lib/store/conversation-store";
 import { useEffect } from "react";
@@ -13,6 +14,7 @@ export function NewAgentClient() {
   const interviewConversationId = useInterviewStore((state) => state.conversationId);
   const setConversationId = useInterviewStore((state) => state.setConversationId);
   const loadFromHistory = useInterviewStore((state) => state.loadFromHistory);
+  const manifestReady = useInterviewStore((state) => state.manifestReady);
   
   const currentConversationId = useConversationStore((state) => state.currentConversationId);
   const createConversation = useConversationStore((state) => state.createConversation);
@@ -62,10 +64,21 @@ export function NewAgentClient() {
       </div>
       
       {/* Canvas - Workflow Visualizer */}
-      <div className="flex-1 relative">
+      <div className="flex-1 relative flex flex-col">
         {/* Grid background */}
         <div className="absolute inset-0 bg-grid opacity-50" />
-        <WorkflowEditor />
+        
+        {/* Top: WorkflowEditor */}
+        <div className="flex-1 relative z-10">
+          <WorkflowEditor />
+        </div>
+        
+        {/* Bottom: SignOffCard (when ready) */}
+        {manifestReady && (
+          <div className="h-[500px] border-t border-zinc-800 relative z-10 bg-zinc-950">
+            <SignOffCard />
+          </div>
+        )}
       </div>
     </div>
   );
