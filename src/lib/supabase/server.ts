@@ -20,7 +20,7 @@ const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
  * Create a Supabase client for server components and API routes
  * This client respects RLS policies based on the user's session
  */
-export async function createSupabaseServerClient() {
+export async function createSupabaseServerClient(): Promise<ReturnType<typeof createServerClient>> {
   const cookieStore = await cookies();
 
   return createServerClient(supabaseUrl, supabaseAnonKey, {
