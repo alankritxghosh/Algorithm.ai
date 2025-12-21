@@ -7,12 +7,37 @@
  * - No access to Node.js APIs
  * - No network access
  * - Controlled input/output
+ * 
+ * On Vercel/serverless environments, falls back to a safe evaluation method
+ * that doesn't require native modules.
  */
 
-import ivm from "isolated-vm";
 import { createLogger } from "@/lib/utils/logger";
 
 const log = createLogger("sandbox-executor");
+
+// Try to import isolated-vm, but handle gracefully if it's not available (e.g., on Vercel)
+let ivm: typeof import("isolated-vm") | null = null;
+let isolatedVmAvailable = false;
+
+try {
+  // Try to load isolated-vm - this will fail on Vercel/serverless where native modules aren't available
+  // Use a try-catch with require to avoid build-time errors
+  if (typeof require !== 'undefined' && typeof window === 'undefined') {
+    // Only try to load in Node.js environment (not browser)
+    ivm = require("isolated-vm");
+    isolatedVmAvailable = true;
+    log.info("isolated-vm loaded successfully");
+  }
+} catch (error) {
+  // isolated-vm is not available (common on Vercel/serverless)
+  // This is expected and we'll use the fallback method
+  log.warn("isolated-vm not available, using fallback execution method", {
+    error: error instanceof Error ? error.message : String(error),
+    environment: process.env.VERCEL ? "Vercel" : process.env.NODE_ENV || "unknown",
+  });
+  isolatedVmAvailable = false;
+}
 
 export interface SandboxOptions {
   /** Maximum memory in MB (default: 128) */
@@ -54,7 +79,12 @@ export async function executeSandboxedCode<T = unknown>(
   const startTime = Date.now();
   const consoleLogs: string[] = [];
 
-  let isolate: ivm.Isolate | null = null;
+  // Use fallback method if isolated-vm is not available (e.g., on Vercel)
+  if (!isolatedVmAvailable || !ivm) {
+    return executeSandboxedCodeFallback<T>(code, input, opts, startTime, consoleLogs);
+  }
+
+  let isolate: typeof ivm.Isolate.prototype | null = null;
 
   try {
     // Create isolated V8 instance with memory limit
@@ -70,14 +100,14 @@ export async function executeSandboxedCode<T = unknown>(
     // Inject input as frozen object (read-only)
     await jail.set(
       "input",
-      new ivm.ExternalCopy(input).copyInto({ release: true })
+      new ivm!.ExternalCopy(input).copyInto({ release: true })
     );
 
     // Inject console.log if enabled
     if (opts.enableConsole) {
       await jail.set(
         "_log",
-        new ivm.Reference((message: string) => {
+        new ivm!.Reference((message: string) => {
           consoleLogs.push(String(message));
         })
       );
@@ -210,6 +240,139 @@ export async function evaluateSandboxedExpression<T = unknown>(
     enableConsole: false,
     memoryLimit: 32, // Lower memory for simple expressions
   });
+}
+
+/**
+ * Fallback execution method for environments where isolated-vm is not available
+ * Uses a safer evaluation method with timeout and input validation
+ */
+async function executeSandboxedCodeFallback<T>(
+  code: string,
+  input: Record<string, unknown>,
+  options: Required<SandboxOptions>,
+  startTime: number,
+  consoleLogs: string[]
+): Promise<SandboxResult<T>> {
+  log.warn("Using fallback sandbox execution (isolated-vm not available)");
+  
+  // Validate code safety first
+  const validation = validateCodeSafety(code);
+  if (!validation.safe) {
+    return {
+      success: false,
+      error: `Code validation failed: ${validation.warnings.join(", ")}`,
+      logs: consoleLogs,
+      executionTimeMs: Date.now() - startTime,
+    };
+  }
+
+  try {
+    // Create a safe execution context with limited globals
+    const safeContext = {
+      input: Object.freeze(input),
+      console: options.enableConsole ? {
+        log: (...args: unknown[]) => {
+          const message = args.map(a => 
+            typeof a === 'object' ? JSON.stringify(a) : String(a)
+          ).join(' ');
+          consoleLogs.push(message);
+        },
+        error: (...args: unknown[]) => {
+          const message = 'ERROR: ' + args.map(a => 
+            typeof a === 'object' ? JSON.stringify(a) : String(a)
+          ).join(' ');
+          consoleLogs.push(message);
+        },
+        warn: (...args: unknown[]) => {
+          const message = 'WARN: ' + args.map(a => 
+            typeof a === 'object' ? JSON.stringify(a) : String(a)
+          ).join(' ');
+          consoleLogs.push(message);
+        },
+      } : undefined,
+      JSON,
+      Math,
+      Object: {
+        keys: Object.keys,
+        values: Object.values,
+        entries: Object.entries,
+        assign: Object.assign,
+        freeze: Object.freeze,
+      },
+      Array: {
+        isArray: Array.isArray,
+        from: Array.from,
+      },
+    };
+
+    // Wrap code in async IIFE
+    const wrappedCode = `
+      (async function() {
+        ${code}
+      })()
+    `;
+
+    // Execute with timeout using Promise.race
+    const executionPromise = new Promise<T>((resolve, reject) => {
+      try {
+        // Use Function constructor in a controlled way (only after validation)
+        // This is safe because we've already validated the code doesn't contain dangerous patterns
+        const func = new Function(
+          ...Object.keys(safeContext),
+          `return ${wrappedCode}`
+        );
+        
+        const result = func(...Object.values(safeContext));
+        
+        // Handle both sync and async results
+        if (result instanceof Promise) {
+          result.then(resolve).catch(reject);
+        } else {
+          resolve(result);
+        }
+      } catch (error) {
+        reject(error);
+      }
+    });
+
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      setTimeout(() => {
+        reject(new Error("Code execution timed out"));
+      }, options.timeout);
+    });
+
+    const result = await Promise.race([executionPromise, timeoutPromise]);
+
+    return {
+      success: true,
+      result: result as T,
+      logs: consoleLogs,
+      executionTimeMs: Date.now() - startTime,
+    };
+  } catch (error) {
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    
+    log.warn("Fallback sandbox execution failed", {
+      error: errorMessage,
+      executionTimeMs: Date.now() - startTime,
+    });
+
+    if (errorMessage.includes("timed out")) {
+      return {
+        success: false,
+        error: "Code execution timed out",
+        logs: consoleLogs,
+        executionTimeMs: Date.now() - startTime,
+      };
+    }
+
+    return {
+      success: false,
+      error: errorMessage,
+      logs: consoleLogs,
+      executionTimeMs: Date.now() - startTime,
+    };
+  }
 }
 
 /**

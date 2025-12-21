@@ -63,21 +63,63 @@ async function createConnection(): Promise<Connection> {
       );
     }
     
-    // Dynamic import for fs to avoid bundling issues
-    const fs = await import("fs");
-    
-    const cert = fs.readFileSync(config.cloudCertPath);
-    const key = fs.readFileSync(config.cloudKeyPath);
-    
-    return await Connection.connect({
-      address: config.address,
-      tls: {
-        clientCertPair: {
-          crt: cert,
-          key: key,
+    try {
+      // Dynamic import for fs to avoid bundling issues
+      const fs = await import("fs");
+      
+      // On Vercel, file paths may not work as expected
+      // Check if we're in a serverless environment
+      const isVercel = !!process.env.VERCEL;
+      
+      let cert: Buffer;
+      let key: Buffer;
+      
+      if (isVercel) {
+        // On Vercel, prefer environment variables for cert content
+        // Fall back to file paths if env vars aren't set
+        const certContent = process.env.TEMPORAL_CLOUD_CERT_CONTENT;
+        const keyContent = process.env.TEMPORAL_CLOUD_KEY_CONTENT;
+        
+        if (certContent && keyContent) {
+          // Use base64-encoded cert/key from environment variables
+          cert = Buffer.from(certContent, 'base64');
+          key = Buffer.from(keyContent, 'base64');
+        } else {
+          // Fall back to file paths (may not work on Vercel)
+          try {
+            cert = fs.readFileSync(config.cloudCertPath);
+            key = fs.readFileSync(config.cloudKeyPath);
+          } catch (fileError) {
+            throw new Error(
+              `Failed to read certificate files on Vercel. ` +
+              `Please set TEMPORAL_CLOUD_CERT_CONTENT and TEMPORAL_CLOUD_KEY_CONTENT ` +
+              `environment variables with base64-encoded certificate and key content. ` +
+              `Original error: ${fileError instanceof Error ? fileError.message : String(fileError)}`
+            );
+          }
+        }
+      } else {
+        // Local/standard environment - use file paths
+        cert = fs.readFileSync(config.cloudCertPath);
+        key = fs.readFileSync(config.cloudKeyPath);
+      }
+      
+      return await Connection.connect({
+        address: config.address,
+        tls: {
+          clientCertPair: {
+            crt: cert,
+            key: key,
+          },
         },
-      },
-    });
+      });
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      throw new Error(
+        `Failed to create Temporal Cloud connection: ${errorMessage}. ` +
+        `Ensure certificate files are accessible or use environment variables for Vercel deployment.`
+      );
+    }
   }
   
   // Local server connection (no TLS)
