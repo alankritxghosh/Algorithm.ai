@@ -15,9 +15,11 @@ import {
   Paperclip,
   Mic,
   ChevronDown,
+  Zap,
 } from "lucide-react";
 import { useMounted, generateId } from "@/lib/hooks/use-mounted";
 import { cn } from "@/lib/utils";
+import type { ProjectManifest } from "@/lib/types/agent-schema";
 
 interface MessageWithMetadata {
   id: string;
@@ -39,6 +41,7 @@ export function EnhancedChatInterface() {
   const addMessage = useInterviewStore((state) => state.addMessage);
   const updateManifest = useInterviewStore((state) => state.updateManifest);
   const setPhase = useInterviewStore((state) => state.setPhase);
+  const setManifestReady = useInterviewStore((state) => state.setManifestReady);
   const currentPhase = useInterviewStore((state) => state.currentPhase);
   
   const highlightNode = useFlowStore((state) => state.highlightNode);
@@ -120,6 +123,37 @@ export function EnhancedChatInterface() {
     highlightNode(null);
   };
 
+  const handleForceBuild = () => {
+    // Stop any ongoing AI generation (if using streaming, this would stop it)
+    // For now, we just set the phase to stop processing
+    
+    // Create default manual manifest
+    const MANUAL_MANIFEST: Partial<ProjectManifest> = {
+      goal: "Manual Execution",
+      target_audience: "General users",
+      integrations: [],
+      triggers: ["manual"],
+      required_capabilities: [],
+      type: "automation",
+    };
+
+    // Update manifest
+    updateManifest(MANUAL_MANIFEST);
+    
+    // Set manifest ready
+    setManifestReady(true);
+    
+    // Set phase to ready for sign-off
+    setPhase("READY_FOR_SIGNOFF");
+
+    // Add a system message to indicate manual build
+    addMessage({
+      id: generateId("system"),
+      role: "assistant",
+      content: "⚡ Manual build triggered. Manifest is ready for sign-off.",
+    });
+  };
+
   if (!mounted) {
     return (
       <div className="h-full flex flex-col bg-zinc-950">
@@ -134,14 +168,25 @@ export function EnhancedChatInterface() {
     <div className="h-full flex flex-col bg-zinc-950">
       {/* Header */}
       <div className="flex-shrink-0 px-6 py-5 border-b border-zinc-800/60">
-        <div className="flex items-center gap-3">
-          <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-violet-500 to-purple-600 flex items-center justify-center shadow-lg shadow-violet-500/25">
-            <Sparkles className="h-5 w-5 text-white" />
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-violet-500 to-purple-600 flex items-center justify-center shadow-lg shadow-violet-500/25">
+              <Sparkles className="h-5 w-5 text-white" />
+            </div>
+            <div>
+              <h2 className="text-lg font-semibold text-zinc-100">Build Your Agent</h2>
+              <p className="text-xs text-zinc-500">Describe what you want to automate</p>
+            </div>
           </div>
-          <div>
-            <h2 className="text-lg font-semibold text-zinc-100">Build Your Agent</h2>
-            <p className="text-xs text-zinc-500">Describe what you want to automate</p>
-          </div>
+          <Button
+            onClick={handleForceBuild}
+            variant="ghost"
+            size="sm"
+            className="flex items-center gap-2 text-violet-400 hover:text-violet-300 hover:bg-violet-500/10"
+          >
+            <Zap className="h-4 w-4" />
+            <span>Force Build</span>
+          </Button>
         </div>
       </div>
 

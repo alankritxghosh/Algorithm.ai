@@ -16,12 +16,14 @@ interface InterviewStore {
   manifest: ProjectManifest;
   currentPhase: InterviewState;
   conversationId: string | null;
+  manifestReady: boolean;
 
   // Actions
   addMessage: (message: Omit<Message, "timestamp">) => void;
   updateManifest: (partial: PartialManifest) => void;
   setPhase: (phase: InterviewState) => void;
   setConversationId: (id: string | null) => void;
+  setManifestReady: (ready: boolean) => void;
   saveToHistory: () => void;
   loadFromHistory: (id: string) => void;
   reset: () => void;
@@ -33,6 +35,7 @@ const autoSave = (state: {
   messages: Message[];
   manifest: ProjectManifest;
   currentPhase: InterviewState;
+  manifestReady: boolean;
 }) => {
   if (state.conversationId) {
     const { saveConversation } = useConversationStore.getState();
@@ -50,6 +53,7 @@ export const useInterviewStore = create<InterviewStore>((set, get) => ({
   manifest: emptyManifest,
   currentPhase: "AWAITING_INPUT",
   conversationId: null,
+  manifestReady: false,
 
   // Add a message to the chat history
   addMessage: (message) => {
@@ -79,24 +83,38 @@ export const useInterviewStore = create<InterviewStore>((set, get) => ({
         manifest: {
           ...state.manifest,
           ...partial,
-          // Ensure arrays are properly merged
-          integrations: partial.integrations
-            ? [...state.manifest.integrations, ...partial.integrations].filter(
-                (v, i, a) => a.indexOf(v) === i
-              ) // Remove duplicates
-            : state.manifest.integrations,
-          triggers: partial.triggers
-            ? [...state.manifest.triggers, ...partial.triggers].filter(
-                (v, i, a) => a.indexOf(v) === i
-              )
-            : state.manifest.triggers,
-          required_capabilities: partial.required_capabilities
-            ? [
-                ...state.manifest.required_capabilities,
-                ...partial.required_capabilities,
-              ].filter((v, i, a) => a.indexOf(v) === i)
-            : state.manifest.required_capabilities,
+          // Ensure arrays are properly handled:
+          // - If property is explicitly provided (even if empty array), use it
+          // - If property is undefined, keep existing value
+          // - If property has values, merge with existing (removing duplicates)
+          integrations:
+            partial.integrations !== undefined
+              ? partial.integrations.length > 0
+                ? [...state.manifest.integrations, ...partial.integrations].filter(
+                    (v, i, a) => a.indexOf(v) === i
+                  ) // Merge and remove duplicates
+                : [] // Explicitly clear if empty array provided
+              : state.manifest.integrations,
+          triggers:
+            partial.triggers !== undefined
+              ? partial.triggers.length > 0
+                ? [...state.manifest.triggers, ...partial.triggers].filter(
+                    (v, i, a) => a.indexOf(v) === i
+                  )
+                : [] // Explicitly clear if empty array provided
+              : state.manifest.triggers,
+          required_capabilities:
+            partial.required_capabilities !== undefined
+              ? partial.required_capabilities.length > 0
+                ? [
+                    ...state.manifest.required_capabilities,
+                    ...partial.required_capabilities,
+                  ].filter((v, i, a) => a.indexOf(v) === i)
+                : [] // Explicitly clear if empty array provided
+              : state.manifest.required_capabilities,
         },
+        // Auto-set manifestReady if we have a valid goal
+        manifestReady: !!(partial.goal || state.manifest.goal),
       };
       // Auto-save
       setTimeout(() => {
@@ -120,6 +138,16 @@ export const useInterviewStore = create<InterviewStore>((set, get) => ({
   // Set conversation ID
   setConversationId: (id) => set({ conversationId: id }),
 
+  // Set manifest ready state
+  setManifestReady: (ready) => {
+    set({ manifestReady: ready });
+    // Auto-save
+    setTimeout(() => {
+      const currentState = get();
+      autoSave(currentState);
+    }, 0);
+  },
+
   // Manual save
   saveToHistory: () => {
     const state = get();
@@ -136,6 +164,7 @@ export const useInterviewStore = create<InterviewStore>((set, get) => ({
         manifest: conversation.manifest,
         currentPhase: conversation.phase,
         conversationId: id,
+        manifestReady: !!conversation.manifest.goal,
       });
     }
   },
@@ -147,6 +176,7 @@ export const useInterviewStore = create<InterviewStore>((set, get) => ({
       manifest: emptyManifest,
       currentPhase: "AWAITING_INPUT",
       conversationId: null,
+      manifestReady: false,
     }),
 }));
 
