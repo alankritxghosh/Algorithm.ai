@@ -175,6 +175,9 @@ export interface WorkflowExecutionInput {
   credentials: Record<string, CredentialData>;  // Keyed by integration type
   initialInput: Record<string, unknown>;
   executionId?: string;
+  agentId?: string;  // The agent ID (maps to agents table)
+  buildId?: string;  // The build ID (maps to builds table where code is stored)
+  userId?: string;  // User ID for authorization (required for Supabase RLS)
 }
 
 /**
@@ -326,6 +329,9 @@ export const WorkflowExecutionInputSchema = z.object({
   credentials: z.record(z.record(z.string().optional())),
   initialInput: z.record(z.unknown()),
   executionId: z.string().uuid().optional(),
+  agentId: z.string().uuid().optional(),
+  buildId: z.string().uuid().optional(),
+  userId: z.string().uuid().optional(),
 });
 
 // =============================================================================

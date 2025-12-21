@@ -37,7 +37,7 @@ export interface ConversationWithMessages extends ConversationRow {
  * Get all conversations for a user
  */
 export async function getUserConversations(userId: string): Promise<ConversationRow[]> {
-  const supabase = await getSupabaseServer();
+  const supabase = getSupabaseServer();
   
   const { data, error } = await supabase
     .from("conversations")
@@ -57,7 +57,7 @@ export async function getUserConversations(userId: string): Promise<Conversation
  * Get a single conversation with its messages
  */
 export async function getConversation(userId: string, conversationId: string): Promise<ConversationWithMessages | null> {
-  const supabase = await getSupabaseServer();
+  const supabase = getSupabaseServer();
   
   // Get conversation
   const { data: conversation, error: convError } = await supabase
@@ -104,7 +104,7 @@ export async function createConversation(
     manifest?: Partial<ProjectManifest>;
   } = {}
 ): Promise<ConversationRow> {
-  const supabase = await getSupabaseServer();
+  const supabase = getSupabaseServer();
   
   const { data: conversation, error } = await supabase
     .from("conversations")
@@ -139,7 +139,7 @@ export async function updateConversation(
     agent_id?: string;
   }
 ): Promise<ConversationRow> {
-  const supabase = await getSupabaseServer();
+  const supabase = getSupabaseServer();
   
   const { data: conversation, error } = await supabase
     .from("conversations")
@@ -161,7 +161,7 @@ export async function updateConversation(
  * Delete a conversation
  */
 export async function deleteConversation(userId: string, conversationId: string): Promise<void> {
-  const supabase = await getSupabaseServer();
+  const supabase = getSupabaseServer();
   
   const { error } = await supabase
     .from("conversations")
@@ -188,7 +188,7 @@ export async function addMessage(
     content: string;
   }
 ): Promise<MessageRow> {
-  const supabase = await getSupabaseServer();
+  const supabase = getSupabaseServer();
   
   // First verify the conversation belongs to the user
   const { data: conv, error: convError } = await supabase
@@ -235,7 +235,7 @@ export async function syncMessages(
   conversationId: string,
   messages: Array<{ role: "user" | "assistant" | "system"; content: string }>
 ): Promise<MessageRow[]> {
-  const supabase = await getSupabaseServer();
+  const supabase = getSupabaseServer();
   
   // Verify ownership
   const { data: conv, error: convError } = await supabase

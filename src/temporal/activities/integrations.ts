@@ -27,6 +27,13 @@ import {
 } from "@/lib/integrations/handlers";
 import { isIntegrationStep } from "@/types/workflow";
 import { getStepMessage } from "@/lib/utils/workflow-messages";
+import { getBuild } from "@/lib/services/build-service";
+import { getSupabaseServer } from "@/lib/supabase-server";
+import { createLogger } from "@/lib/utils/logger";
+import { executeSandboxedCode } from "@/lib/sandbox/executor";
+import { fetchBuildCode } from "./code-retrieval";
+
+const activityLog = createLogger("temporal-activity");
 
 // =============================================================================
 // INTEGRATION HANDLER FACTORY
@@ -341,9 +348,188 @@ export async function executeIntegrationActivity(
 }
 
 /**
+ * Fetch code block from Supabase builds table
+ * 
+ * This activity retrieves the compiled TypeScript code from the builds table.
+ * It supports multiple lookup strategies:
+ * 1. Primary: Use buildId to query builds table
+ * 2. Fallback: Use agentId to find latest completed build
+ * 3. Alternative: Use codeBlockId as buildId if it's a valid UUID
+ * 
+ * @param agentId - Optional agent ID for fallback lookup
+ * @param buildId - Optional build ID for primary lookup
+ * @param codeBlockId - Code block ID (may be buildId itself)
+ * @param userId - User ID for authorization (required for Supabase RLS)
+ * @returns The compiled TypeScript code as a string
+ * @throws ApplicationFailure.nonRetryable if code is missing or cannot be retrieved
+ */
+export async function fetchCodeBlockActivity(
+  agentId: string | undefined,
+  buildId: string | undefined,
+  codeBlockId: string,
+  userId: string
+): Promise<string> {
+  const startTime = Date.now();
+  
+  activityLog.info("Code Fetch Started", {
+    agentId,
+    buildId,
+    codeBlockId,
+    userId,
+  });
+  
+  try {
+    // Validate userId is provided (required for Supabase RLS)
+    if (!userId) {
+      activityLog.error("Code Fetch Failure", {
+        buildId,
+        codeBlockId,
+        error: "userId is required for code retrieval",
+      });
+      
+      throw ApplicationFailure.nonRetryable(
+        "userId is required to fetch code from builds table",
+        "MISSING_USER_ID",
+        { codeBlockId }
+      );
+    }
+    
+    let build = null;
+    let effectiveBuildId = buildId;
+    
+    // Strategy 1: Try codeBlockId as buildId first (most common case)
+    if (codeBlockId && !buildId) {
+      try {
+        build = await getBuild(userId, codeBlockId);
+        if (build && build.code) {
+          effectiveBuildId = codeBlockId;
+        }
+      } catch (error) {
+        // codeBlockId is not a valid buildId, continue to other strategies
+        activityLog.debug("codeBlockId is not a valid buildId", { codeBlockId });
+      }
+    }
+    
+    // Strategy 2: Use provided buildId
+    if (!build && buildId) {
+      build = await getBuild(userId, buildId);
+      effectiveBuildId = buildId;
+    }
+    
+    // Strategy 3: Fallback to agentId to find latest completed build
+    if (!build && agentId) {
+      const supabase = await getSupabaseServer();
+      
+      const { data, error } = await supabase
+        .from("builds")
+        .select("*")
+        .eq("user_id", userId)
+        .eq("agent_id", agentId)
+        .eq("state", "COMPLETED")
+        .not("code", "is", null)
+        .order("deployed_at", { ascending: false })
+        .limit(1)
+        .single();
+      
+      if (error) {
+        if (error.code === "PGRST116") {
+          // No build found
+          build = null;
+        } else {
+          activityLog.error("Code Fetch Failure", {
+            agentId,
+            codeBlockId,
+            error: error.message,
+          });
+          
+          throw ApplicationFailure.retryable(
+            `Failed to fetch build by agentId: ${error.message}`,
+            "BUILD_FETCH_ERROR",
+            { agentId, codeBlockId }
+          );
+        }
+      } else {
+        build = data as any;
+        effectiveBuildId = build?.id;
+      }
+    }
+    
+    // Validate build was found
+    if (!build) {
+      activityLog.error("Code Fetch Failure", {
+        buildId: effectiveBuildId,
+        agentId,
+        codeBlockId,
+        error: "Build not found",
+      });
+      
+      throw ApplicationFailure.nonRetryable(
+        `Build not found for codeBlockId: ${codeBlockId}. Provide buildId or agentId in workflow input.`,
+        "BUILD_NOT_FOUND",
+        { codeBlockId, agentId, buildId }
+      );
+    }
+    
+    // Validate code exists
+    if (!build.code || build.code.trim().length === 0) {
+      activityLog.error("Code Fetch Failure", {
+        buildId: effectiveBuildId,
+        codeBlockId,
+        error: "Build code is empty",
+      });
+      
+      throw ApplicationFailure.nonRetryable(
+        `Build ${effectiveBuildId} exists but has no code. Code may not have been generated yet.`,
+        "CODE_MISSING",
+        { buildId: effectiveBuildId, codeBlockId }
+      );
+    }
+    
+    const codeLength = build.code.length;
+    const durationMs = Date.now() - startTime;
+    
+    activityLog.info("Code Fetch Success", {
+      buildId: effectiveBuildId,
+      codeBlockId,
+      codeLength,
+      durationMs,
+    });
+    
+    return build.code;
+    
+  } catch (error) {
+    const durationMs = Date.now() - startTime;
+    
+    // Re-throw if it's already an ApplicationFailure
+    if (error instanceof ApplicationFailure) {
+      throw error;
+    }
+    
+    // Wrap unexpected errors
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    
+    activityLog.error("Code Fetch Failure", {
+      buildId,
+      agentId,
+      codeBlockId,
+      error: errorMessage,
+      durationMs,
+    });
+    
+    throw ApplicationFailure.retryable(
+      `Unexpected error fetching code: ${errorMessage}`,
+      "UNEXPECTED_ERROR",
+      { codeBlockId, durationMs }
+    );
+  }
+}
+
+/**
  * Execute a code block step
  * 
  * This activity executes dynamically generated code in a sandboxed environment.
+ * Uses isolated-vm to create a fresh isolate for each step execution, preventing
+ * state pollution between steps.
  */
 export async function executeCodeActivity(
   step: WorkflowStep,
@@ -353,33 +539,109 @@ export async function executeCodeActivity(
 ): Promise<IntegrationActivityResult> {
   const startTime = Date.now();
   
-  console.log(`[Activity] Executing code step: ${step.id} (${step.name})`);
+  activityLog.info("Code execution started", {
+    stepId: step.id,
+    stepName: step.name,
+    codeLength: codeSource.length,
+  });
   
   try {
+    // Validate code source is not empty
+    if (!codeSource || codeSource.trim().length === 0) {
+      activityLog.error("Code execution failed", {
+        stepId: step.id,
+        error: "Code source is empty",
+      });
+      
+      throw ApplicationFailure.nonRetryable(
+        `Code source is empty for step ${step.id}`,
+        "EMPTY_CODE_SOURCE",
+        { stepId: step.id }
+      );
+    }
+    
     // Resolve input from previous outputs
+    // This maps previous step outputs into the input object for the current step
     const resolvedInput = resolveParameterReferences(
       input as Record<string, unknown>,
       previousOutputs,
       {}
     );
     
-    // Create a sandboxed execution context
-    // In production, this would use isolated-vm or similar
-    const result = await executeSandboxedCode(codeSource, resolvedInput);
+    // Inject previous outputs as 'inputs' for the sandbox
+    // The sandbox executor will make this available as the 'input' parameter
+    const sandboxInput = {
+      ...resolvedInput,
+      // Also make previous outputs available directly for convenience
+      previousOutputs,
+    };
+    
+    // Execute in a fresh isolated-vm context
+    // Each call to executeSandboxedCode creates a new isolate, ensuring
+    // no state pollution between steps
+    const timeout = step.codeConfig?.timeout 
+      ? Math.min(step.codeConfig.timeout * 1000, 300000) // Convert to ms, cap at 5 min
+      : 30000; // Default 30 seconds
+    
+    const sandboxResult = await executeSandboxedCode(
+      codeSource,
+      sandboxInput,
+      {
+        timeout,
+        memoryLimit: 128, // 128 MB memory limit
+        enableConsole: true, // Capture console.log output
+      }
+    );
     
     const durationMs = Date.now() - startTime;
+    
+    if (!sandboxResult.success) {
+      activityLog.error("Code execution failed", {
+        stepId: step.id,
+        error: sandboxResult.error,
+        executionTimeMs: sandboxResult.executionTimeMs,
+        logs: sandboxResult.logs,
+      });
+      
+      throw ApplicationFailure.nonRetryable(
+        sandboxResult.error || "Code execution failed",
+        "CODE_EXECUTION_FAILED",
+        { 
+          stepId: step.id, 
+          durationMs,
+          executionTimeMs: sandboxResult.executionTimeMs,
+          logs: sandboxResult.logs,
+        }
+      );
+    }
+    
+    activityLog.info("Code execution completed", {
+      stepId: step.id,
+      durationMs,
+      executionTimeMs: sandboxResult.executionTimeMs,
+      logCount: sandboxResult.logs?.length || 0,
+    });
     
     return {
       success: true,
       stepId: step.id,
-      output: result,
+      output: sandboxResult.result,
       durationMs,
     };
     
   } catch (error) {
     const durationMs = Date.now() - startTime;
     
-    console.error(`[Activity] Code execution failed for step ${step.id}:`, error);
+    // Re-throw if it's already an ApplicationFailure
+    if (error instanceof ApplicationFailure) {
+      throw error;
+    }
+    
+    activityLog.error("Code execution failed", {
+      stepId: step.id,
+      error: error instanceof Error ? error.message : String(error),
+      durationMs,
+    });
     
     throw ApplicationFailure.retryable(
       error instanceof Error ? error.message : "Code execution failed",
@@ -501,38 +763,9 @@ function getValueByPath(obj: Record<string, unknown>, path: string): unknown {
   return current;
 }
 
-/**
- * Execute code in a sandboxed environment
- * 
- * NOTE: In production, this should use isolated-vm or similar for security
- */
-async function executeSandboxedCode(
-  code: string,
-  input: Record<string, unknown>
-): Promise<unknown> {
-  // For now, we use a basic Function constructor
-  // In production, use isolated-vm for proper sandboxing
-  
-  // Extract the execute function from the code
-  const wrappedCode = `
-    ${code}
-    
-    return typeof execute === 'function' 
-      ? execute({ input }) 
-      : { success: false, error: 'No execute function found' };
-  `;
-  
-  try {
-    // Create a function with limited scope
-    const fn = new Function("input", wrappedCode);
-    const result = await Promise.resolve(fn(input));
-    return result;
-  } catch (error) {
-    throw new Error(
-      `Code execution error: ${error instanceof Error ? error.message : String(error)}`
-    );
-  }
-}
+// Note: executeSandboxedCode is now imported from @/lib/sandbox/executor
+// which uses isolated-vm for secure code execution. The placeholder
+// implementation has been removed.
 
 /**
  * Evaluate a transform expression
@@ -575,4 +808,6 @@ export const activities = {
   executeIntegrationActivity,
   executeCodeActivity,
   executeTransformActivity,
+  fetchCodeBlock: fetchCodeBlockActivity, // Registered as 'fetchCodeBlock' to match workflow proxy
+  fetchBuildCode, // Imported from code-retrieval.ts
 };

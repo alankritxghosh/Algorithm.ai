@@ -60,6 +60,40 @@ const {
   },
 });
 
+// Code fetch activity with shorter timeout (database query)
+const { fetchCodeBlock: fetchCodeBlockActivity } = proxyActivities<{
+  fetchCodeBlock: (
+    agentId: string | undefined,
+    buildId: string | undefined,
+    codeBlockId: string,
+    userId: string
+  ) => Promise<string>;
+}>({
+  startToCloseTimeout: "30 seconds",
+  retry: {
+    initialInterval: "1 second",
+    maximumInterval: "10 seconds",
+    backoffCoefficient: 2,
+    maximumAttempts: 2,
+  },
+});
+
+// Build code retrieval activity - fetches code ONCE before workflow execution
+const { fetchBuildCode: fetchBuildCodeActivity } = proxyActivities<{
+  fetchBuildCode: (
+    buildId: string,
+    userId: string
+  ) => Promise<string>;
+}>({
+  startToCloseTimeout: "30 seconds",
+  retry: {
+    initialInterval: "1 second",
+    maximumInterval: "10 seconds",
+    backoffCoefficient: 2,
+    maximumAttempts: 2,
+  },
+});
+
 // =============================================================================
 // WORKFLOW SIGNALS AND QUERIES
 // =============================================================================
@@ -269,6 +303,47 @@ export async function executeDynamicWorkflow(
     console.log(`[Workflow] Starting execution: ${state.executionId}`);
     console.log(`[Workflow] Steps to execute: ${workflowDefinition.steps.length}`);
     
+    // ==========================================================================
+    // FETCH ALL UNIQUE CODE BLOCKS BEFORE EXECUTION
+    // ==========================================================================
+    // Collect all unique codeBlockIds from code execution steps
+    const codeBlockIds = new Set<string>();
+    for (const step of workflowDefinition.steps) {
+      if (step.actionType === "execute_code" && step.codeConfig?.codeBlockId) {
+        codeBlockIds.add(step.codeConfig.codeBlockId);
+      }
+    }
+    
+    // Map of codeBlockId -> code string
+    const codeMap = new Map<string, string>();
+    
+    if (codeBlockIds.size > 0 && input.userId) {
+      console.log(`[Workflow] Found ${codeBlockIds.size} unique code block(s) to fetch`);
+      
+      // Fetch all unique code blocks in parallel
+      const fetchPromises = Array.from(codeBlockIds).map(async (codeBlockId) => {
+        try {
+          // Try using codeBlockId as buildId first (most common case)
+          const code = await fetchBuildCodeActivity(codeBlockId, input.userId!);
+          codeMap.set(codeBlockId, code);
+          console.log(`[Workflow] Fetched code for codeBlockId: ${codeBlockId}`, {
+            codeLength: code.length,
+          });
+          return { codeBlockId, success: true };
+        } catch (error) {
+          // If codeBlockId is not a valid buildId, we'll fetch per-step
+          console.log(`[Workflow] codeBlockId ${codeBlockId} is not a buildId, will fetch per-step`);
+          return { codeBlockId, success: false };
+        }
+      });
+      
+      await Promise.allSettled(fetchPromises);
+      
+      console.log(`[Workflow] Pre-fetched ${codeMap.size} code block(s) successfully`);
+    } else {
+      console.log(`[Workflow] No code blocks to pre-fetch, will fetch per-step if needed`);
+    }
+    
     // Perform topological sort to get execution levels
     const executionLevels = topologicalSort(workflowDefinition.steps);
     
@@ -297,7 +372,7 @@ export async function executeDynamicWorkflow(
       
       // Execute all steps in current level in parallel
       const levelResults = await Promise.allSettled(
-        currentLevel.map(step => executeStep(step, stepOutputs, credentials))
+        currentLevel.map(step => executeStep(step, stepOutputs, credentials, input, codeMap))
       );
       
       // Process results
@@ -417,7 +492,9 @@ export async function executeDynamicWorkflow(
 async function executeStep(
   step: WorkflowStep,
   previousOutputs: StepOutputMap,
-  credentials: Record<string, CredentialData>
+  credentials: Record<string, CredentialData>,
+  input: WorkflowExecutionInput,
+  codeMap: Map<string, string>
 ): Promise<IntegrationActivityResult> {
   
   switch (step.actionType) {
@@ -460,9 +537,22 @@ async function executeStep(
         );
       }
       
-      // In a real implementation, retrieve code from storage
-      // For now, we'll use a placeholder
-      const codeSource = getCodeBlockSource(step.codeConfig.codeBlockId);
+      const codeBlockId = step.codeConfig.codeBlockId;
+      
+      // Use pre-fetched code from map if available, otherwise fall back to per-step fetch
+      let codeSource: string;
+      
+      if (codeMap.has(codeBlockId)) {
+        // Use the code fetched before workflow execution for this specific codeBlockId
+        codeSource = codeMap.get(codeBlockId)!;
+        console.log(`[Workflow] Using pre-fetched code for step ${step.id} (codeBlockId: ${codeBlockId})`, {
+          codeLength: codeSource.length,
+        });
+      } else {
+        // Fallback: fetch code per-step (for backwards compatibility or if pre-fetch failed)
+        console.log(`[Workflow] Fetching code per-step for step ${step.id} (codeBlockId: ${codeBlockId})`);
+        codeSource = await getCodeBlockSource(codeBlockId, input);
+      }
       
       return await executeCodeActivity(step, codeSource, {}, previousOutputs);
     }
@@ -528,16 +618,66 @@ async function executeStep(
 /**
  * Get code block source by ID
  * 
- * In production, this would retrieve from a code storage system
+ * Retrieves the compiled TypeScript code from Supabase builds table.
+ * Verifies agentId and buildId from workflow input and calls the fetch activity.
  */
-function getCodeBlockSource(codeBlockId: string): string {
-  // Placeholder - in production, retrieve from database/storage
-  return `
-    async function execute({ input }) {
-      console.log("Executing code block: ${codeBlockId}");
-      return { success: true, codeBlockId: "${codeBlockId}", input };
+async function getCodeBlockSource(
+  codeBlockId: string,
+  input: WorkflowExecutionInput
+): Promise<string> {
+  // Verify userId is provided (required for Supabase RLS)
+  if (!input.userId) {
+    throw ApplicationFailure.nonRetryable(
+      `userId is required in workflow input to fetch code. Provide userId when starting the workflow.`,
+      "MISSING_USER_ID",
+      { codeBlockId }
+    );
+  }
+  
+  // Verify at least one of agentId or buildId is provided
+  if (!input.agentId && !input.buildId) {
+    throw ApplicationFailure.nonRetryable(
+      `Either agentId or buildId must be provided in workflow input to fetch code. codeBlockId: ${codeBlockId}`,
+      "MISSING_BUILD_CONTEXT",
+      { codeBlockId }
+    );
+  }
+  
+  console.log(`[Workflow] Fetching code for codeBlockId: ${codeBlockId}`, {
+    agentId: input.agentId,
+    buildId: input.buildId,
+    userId: input.userId,
+  });
+  
+  try {
+    // Call the fetch activity to retrieve code from Supabase
+    const codeSource = await fetchCodeBlockActivity(
+      input.agentId,
+      input.buildId,
+      codeBlockId,
+      input.userId
+    );
+    
+    console.log(`[Workflow] Code fetched successfully for codeBlockId: ${codeBlockId}`, {
+      codeLength: codeSource.length,
+    });
+    
+    return codeSource;
+  } catch (error) {
+    console.error(`[Workflow] Failed to fetch code for codeBlockId: ${codeBlockId}`, error);
+    
+    // Re-throw ApplicationFailure as-is
+    if (error instanceof ApplicationFailure) {
+      throw error;
     }
-  `;
+    
+    // Wrap unexpected errors
+    throw ApplicationFailure.nonRetryable(
+      `Failed to fetch code: ${error instanceof Error ? error.message : String(error)}`,
+      "CODE_FETCH_FAILED",
+      { codeBlockId }
+    );
+  }
 }
 
 /**

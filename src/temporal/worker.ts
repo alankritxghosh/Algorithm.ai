@@ -12,7 +12,7 @@
  */
 
 import { Worker, NativeConnection, bundleWorkflowCode } from "@temporalio/worker";
-import * as activities from "./activities/integrations";
+import * as activities from "./activities";
 import * as path from "path";
 import { createLogger } from "@/lib/utils/logger";
 
