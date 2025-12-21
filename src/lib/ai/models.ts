@@ -1,22 +1,15 @@
 /**
  * Google Models Gateway
  * 
- * Defines Gemini 2.5 Series models with safety settings.
+ * Defines Gemini 2.5 Series models.
  * This is the gateway for all Google AI model interactions.
+ * 
+ * Note: Safety settings should be applied at the generateText level,
+ * not at model creation time, as the google() function only accepts
+ * the model name as a parameter.
  */
 
 import { google } from "@ai-sdk/google";
-
-/**
- * Safety settings for Google models
- * Blocks only high-risk dangerous content
- */
-const SAFETY_SETTINGS = [
-  {
-    category: "HARM_CATEGORY_DANGEROUS_CONTENT" as const,
-    threshold: "BLOCK_ONLY_HIGH" as const,
-  },
-];
 
 /**
  * Google Models Configuration
@@ -25,12 +18,8 @@ const SAFETY_SETTINGS = [
  * The Speed: gemini-2.5-flash - Fast responses for real-time applications
  */
 export const GOOGLE_MODELS = {
-  pro: google("gemini-2.5-pro", {
-    safetySettings: SAFETY_SETTINGS,
-  }),
-  flash: google("gemini-2.5-flash", {
-    safetySettings: SAFETY_SETTINGS,
-  }),
+  pro: google("gemini-2.5-pro"),
+  flash: google("gemini-2.5-flash"),
 } as const;
 
 /**

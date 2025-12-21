@@ -48,6 +48,18 @@ export async function executeGoogle(
     };
   }
 
+  // Validate action parameter
+  if (action !== "generate" && action !== "analyze_image") {
+    return {
+      success: false,
+      error: `Unknown Google action: ${action}. Allowed values are "generate" or "analyze_image".`,
+      metadata: {
+        duration: 0,
+        timestamp: new Date(),
+      },
+    };
+  }
+
   try {
     const { prompt, model, system, image_url, maxTokens, temperature } = params;
 
