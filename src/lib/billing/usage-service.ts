@@ -416,11 +416,11 @@ export class UsageService {
         return { totalCost: 0, totalInputTokens: 0, totalOutputTokens: 0, recordCount: 0 };
       }
 
-      const records = data || [];
+      const records = (data || []) as Array<{ cost_usd: number | null; input_tokens: number; output_tokens: number }>;
       return {
-        totalCost: records.reduce((sum, r) => sum + Number(r.cost_usd), 0),
-        totalInputTokens: records.reduce((sum, r) => sum + r.input_tokens, 0),
-        totalOutputTokens: records.reduce((sum, r) => sum + r.output_tokens, 0),
+        totalCost: records.reduce((sum: number, r) => sum + Number(r.cost_usd || 0), 0),
+        totalInputTokens: records.reduce((sum: number, r) => sum + (r.input_tokens || 0), 0),
+        totalOutputTokens: records.reduce((sum: number, r) => sum + (r.output_tokens || 0), 0),
         recordCount: records.length,
       };
     } catch (error) {

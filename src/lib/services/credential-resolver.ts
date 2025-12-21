@@ -54,7 +54,7 @@ async function getAgentCredentialBindings(
     return [];
   }
   
-  return (data || []).map((row) => ({
+  return (data || []).map((row: { id: string; agent_id: string; node_id: string; credential_id: string; integration_name: string }) => ({
     id: row.id,
     agentId: row.agent_id,
     nodeId: row.node_id,
