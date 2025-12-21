@@ -7,6 +7,9 @@
 export { executeOpenAI, testOpenAIConnection } from "./openai";
 export type { OpenAIAction } from "./openai";
 
+export { executeGoogle, testGoogleConnection } from "./google";
+export type { GoogleAction } from "./google";
+
 export { executeSlack, testSlackConnection } from "./slack";
 export type { SlackAction } from "./slack";
 

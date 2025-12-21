@@ -21,6 +21,7 @@
     "test:quick": "mocha --require ts-node/register --require tsconfig-paths/register --timeout 30000 --exit 'tests/security/**/*.test.ts'"
   },
   "dependencies": {
+    "@ai-sdk/google": "^2.0.51",
     "@google/generative-ai": "^0.24.1",
     "@radix-ui/react-scroll-area": "^1.2.0",
     "@radix-ui/react-separator": "^1.1.0",

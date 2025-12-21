@@ -67,8 +67,8 @@ export const INTEGRATION_REGISTRY: Record<IntegrationType, IntegrationDefinition
 
   gemini: {
     type: "gemini",
-    name: "Google Gemini",
-    description: "Gemini Pro and other Google AI models",
+    name: "Google Gemini 2.5",
+    description: "Gemini 2.5 Pro and Flash models with vision support",
     icon: "sparkles",
     requiredFields: [
       {
@@ -76,6 +76,23 @@ export const INTEGRATION_REGISTRY: Record<IntegrationType, IntegrationDefinition
         label: "API Key",
         type: "password",
         placeholder: "AI...",
+      },
+    ],
+    optionalFields: [
+      {
+        key: "model",
+        label: "Model",
+        type: "select",
+        options: [
+          { value: "gemini-2.5-pro", label: "Gemini 2.5 Pro" },
+          { value: "gemini-2.5-flash", label: "Gemini 2.5 Flash" },
+        ],
+      },
+      {
+        key: "image_url",
+        label: "Image URL",
+        type: "text",
+        placeholder: "https://...",
       },
     ],
     docsUrl: "https://aistudio.google.com/app/apikey",
