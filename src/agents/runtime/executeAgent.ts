@@ -102,7 +102,7 @@ export async function executeAgent(
       };
     }
 
-    const output = result.output;
+    const output = result.result;
 
     // Validate output if schema provided
     if (outputSchema && output) {
