@@ -333,3 +333,88 @@ export function generateExecutionId(): string {
   const random = Math.random().toString(36).substring(2, 8);
   return `exec-${timestamp}-${random}`;
 }
+
+// =============================================================================
+// WORKER HEALTH CHECK
+// =============================================================================
+
+interface WorkerHealthStatus {
+  status: "healthy" | "unhealthy" | "unknown";
+  timestamp?: string;
+  taskQueue?: string;
+  error?: string;
+}
+
+let cachedHealthStatus: WorkerHealthStatus | null = null;
+let lastHealthCheck = 0;
+const HEALTH_CHECK_CACHE_TTL = 30000; // 30 seconds
+
+/**
+ * Check if the Temporal worker is healthy and running
+ * Caches results for 30 seconds to avoid excessive checks
+ */
+export async function checkWorkerHealth(): Promise<WorkerHealthStatus> {
+  const now = Date.now();
+  
+  // Return cached result if still valid
+  if (cachedHealthStatus && (now - lastHealthCheck) < HEALTH_CHECK_CACHE_TTL) {
+    return cachedHealthStatus;
+  }
+  
+  const workerHealthUrl = process.env.WORKER_HEALTH_URL || "http://localhost:3001/health";
+  
+  try {
+    const response = await fetch(workerHealthUrl, {
+      method: "GET",
+      headers: { "Content-Type": "application/json" },
+      // Short timeout - worker should respond quickly
+      signal: AbortSignal.timeout(2000),
+    });
+    
+    if (!response.ok) {
+      cachedHealthStatus = {
+        status: "unhealthy",
+        error: `Worker health check returned ${response.status}`,
+      };
+      lastHealthCheck = now;
+      return cachedHealthStatus;
+    }
+    
+    const data = await response.json();
+    
+    cachedHealthStatus = {
+      status: data.status === "healthy" ? "healthy" : "unhealthy",
+      timestamp: data.timestamp,
+      taskQueue: data.taskQueue,
+    };
+    lastHealthCheck = now;
+    
+    return cachedHealthStatus;
+  } catch (error) {
+    // Worker is not reachable
+    cachedHealthStatus = {
+      status: "unhealthy",
+      error: error instanceof Error ? error.message : "Worker health check failed",
+    };
+    lastHealthCheck = now;
+    
+    return cachedHealthStatus;
+  }
+}
+
+/**
+ * Check if worker is healthy (synchronous check using cache)
+ */
+export function isWorkerHealthy(): boolean {
+  if (!cachedHealthStatus) {
+    return false;
+  }
+  
+  // Consider cache stale after 60 seconds
+  const now = Date.now();
+  if ((now - lastHealthCheck) > 60000) {
+    return false;
+  }
+  
+  return cachedHealthStatus.status === "healthy";
+}

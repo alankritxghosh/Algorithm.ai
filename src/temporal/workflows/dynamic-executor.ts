@@ -28,6 +28,7 @@ import type {
   IntegrationActivityResult,
 } from "@/types/workflow";
 import type { CredentialData } from "@/lib/types/agent-schema";
+import { evaluateCondition as evaluateConditionExpression } from "@/temporal/utils/evaluateExpression";
 
 // =============================================================================
 // ACTIVITY PROXIES
@@ -239,7 +240,12 @@ export async function executeDynamicWorkflow(
   input: WorkflowExecutionInput
 ): Promise<WorkflowExecutionOutput> {
   const startTime = Date.now();
-  const { manifest, workflowDefinition, credentials, initialInput } = input;
+  const { manifest, workflowDefinition, credentials, initialInput, executionMode } = input;
+  
+  // Log execution mode prominently
+  const modeTag = executionMode === "LIVE" ? "[LIVE]" : "[SIMULATION]";
+  console.log(`${modeTag} Starting workflow execution: ${workflowDefinition.id}`);
+  console.log(`${modeTag} Execution mode: ${executionMode || "LIVE"}`);
   
   // Initialize workflow state
   const state: WorkflowExecutionState = {
@@ -523,6 +529,7 @@ async function executeStep(
         credentials: stepCredentials,
         input: {},
         previousOutputs,
+        executionMode: input.executionMode,
       };
       
       return await executeIntegrationActivity(activityInput);
@@ -682,37 +689,13 @@ async function getCodeBlockSource(
 
 /**
  * Evaluate a condition expression
+ * Uses deterministic expression evaluator with fail-fast behavior
  */
 function evaluateCondition(
   expression: string,
   outputs: StepOutputMap
 ): boolean {
-  try {
-    // Simple expression evaluation
-    // In production, use a safe expression evaluator
-    
-    // Replace step references with actual values
-    let evalExpression = expression;
-    
-    for (const [stepId, output] of Object.entries(outputs)) {
-      const placeholder = `\${${stepId}}`;
-      if (evalExpression.includes(placeholder)) {
-        evalExpression = evalExpression.replace(
-          placeholder,
-          JSON.stringify(output)
-        );
-      }
-    }
-    
-    // Very simple truthy check for MVP
-    // In production, use a proper expression parser
-    if (evalExpression === "true") return true;
-    if (evalExpression === "false") return false;
-    
-    return Boolean(evalExpression);
-  } catch {
-    return false;
-  }
+  return evaluateConditionExpression(expression, outputs);
 }
 
 /**

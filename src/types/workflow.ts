@@ -178,6 +178,7 @@ export interface WorkflowExecutionInput {
   agentId?: string;  // The agent ID (maps to agents table)
   buildId?: string;  // The build ID (maps to builds table where code is stored)
   userId?: string;  // User ID for authorization (required for Supabase RLS)
+  executionMode?: "LIVE" | "SIMULATION_NO_CREDENTIALS";  // Execution mode
 }
 
 /**
@@ -367,6 +368,7 @@ export type StepOutputMap = Record<string, unknown>;
  * Activity input for integration execution
  */
 export interface IntegrationActivityInput {
+  executionMode?: "LIVE" | "SIMULATION_NO_CREDENTIALS";  // Execution mode for logging
   step: WorkflowStep;
   credentials: CredentialData;
   input: Record<string, unknown>;

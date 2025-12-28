@@ -7,7 +7,9 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "temporal:worker": "ts-node -P tsconfig.worker.json -r tsconfig-paths/register src/temporal/worker.ts",
+    "temporal:worker": "ts-node -P tsconfig.worker.json -r tsconfig-paths/register apps/worker/index.ts",
+    "worker:start": "ts-node -P tsconfig.worker.json -r tsconfig-paths/register apps/worker/index.ts",
+    "worker:health": "ts-node -P tsconfig.worker.json -r tsconfig-paths/register apps/worker/health.ts",
     "temporal:dev": "temporal server start-dev --db-filename temporal.db",
     "test": "npm run test:phase1 && npm run test:phase2",
     "test:phase1": "mocha --require ts-node/register --require tsconfig-paths/register --timeout 180000 --exit 'tests/integration/**/*.test.ts'",
@@ -52,6 +54,7 @@
     "reactflow": "^11.11.4",
     "tailwind-merge": "^2.4.0",
     "tailwindcss": "^3.4.7",
+    "ts-morph": "^24.0.0",
     "typescript": "^5.5.4",
     "zod": "^3.23.8",
     "zustand": "^4.5.2"

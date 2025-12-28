@@ -15,6 +15,7 @@ import {
   generateExecutionId,
   getTemporalClient,
   getTaskQueue,
+  checkWorkerHealth,
 } from "@/lib/temporal";
 import { 
   WorkflowExecutionInputSchema,
@@ -26,6 +27,7 @@ import { z } from "zod";
 import { getAuthUser, isAuthRequired } from "@/lib/auth/middleware";
 import { createLogger } from "@/lib/utils/logger";
 import { resolveWorkflowCredentials } from "@/lib/services/credential-resolver";
+import { ExecutionMode, determineExecutionMode, createExecutionMetadata } from "@/lib/executions/types";
 
 const log = createLogger("agent-run-api");
 
@@ -233,6 +235,31 @@ export async function POST(request: NextRequest): Promise<NextResponse<RunAgentR
     
     const { manifest, workflowDefinition, credentials, initialInput, async: isAsync } = parseResult.data;
     
+    // ==========================================================================
+    // WORKER HEALTH CHECK (CRITICAL)
+    // ==========================================================================
+    // Block execution if worker is not running
+    const workerHealth = await checkWorkerHealth();
+    if (workerHealth.status !== "healthy") {
+      log.error("Worker is not healthy, blocking execution", { 
+        healthStatus: workerHealth,
+      });
+      
+      return NextResponse.json(
+        {
+          success: false,
+          workflowId: "",
+          executionId: "",
+          status: "worker_offline",
+          message: "Execution engine is offline",
+          error: workerHealth.error || "Temporal worker is not running. Please start the worker service.",
+        },
+        { status: 503 }
+      );
+    }
+    
+    log.info("Worker health check passed, proceeding with execution");
+    
     // Generate execution ID
     const executionId = generateExecutionId();
     
@@ -328,6 +355,48 @@ export async function POST(request: NextRequest): Promise<NextResponse<RunAgentR
       }
     }
     
+    // ==========================================================================
+    // EXECUTION MODE DETERMINATION (CRITICAL)
+    // ==========================================================================
+    // Determine execution mode based on credentials
+    const hasCredentials = Object.keys(resolvedCredentials).length > 0;
+    const executionMode = determineExecutionMode(hasCredentials);
+    
+    // Block LIVE execution without credentials
+    if (executionMode === ExecutionMode.LIVE && !hasCredentials) {
+      log.error("LIVE execution attempted without credentials", {
+        executionId,
+        workflowId: workflowDefinition.id,
+      });
+      
+      return NextResponse.json(
+        {
+          success: false,
+          workflowId: "",
+          executionId,
+          status: "missing_credentials",
+          message: "LIVE execution requires credentials",
+          error: "Cannot execute in LIVE mode without credentials. Provide credentials or use SIMULATION mode.",
+        },
+        { status: 400 }
+      );
+    }
+    
+    // Create execution metadata
+    const executionMetadata = createExecutionMetadata(
+      executionMode,
+      executionId,
+      parseResult.data.agentId || workflowDefinition.id,
+      auth.userId
+    );
+    
+    log.info("Execution mode determined", {
+      mode: executionMode,
+      isLive: executionMetadata.isLive,
+      isSimulation: executionMetadata.isSimulation,
+      hasCredentials,
+    });
+    
     // Prepare workflow input
     const workflowInput: WorkflowExecutionInput = {
       manifest,
@@ -335,6 +404,8 @@ export async function POST(request: NextRequest): Promise<NextResponse<RunAgentR
       credentials: resolvedCredentials,
       initialInput: initialInput || {},
       executionId,
+      executionMode, // Include execution mode in workflow input
+      userId: auth.userId,
     };
     
     // Start the Temporal workflow

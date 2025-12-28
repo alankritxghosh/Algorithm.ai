@@ -23,6 +23,7 @@ const nextConfig = {
       config.externals.push({
         'isolated-vm': 'commonjs isolated-vm',
         '@temporalio/worker': 'commonjs @temporalio/worker',
+        'expression-eval': 'commonjs expression-eval', // External for workflow bundling
       });
       
       // Ignore worker files during bundling
