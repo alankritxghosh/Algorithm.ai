@@ -24,6 +24,7 @@ const nextConfig = {
         'isolated-vm': 'commonjs isolated-vm',
         '@temporalio/worker': 'commonjs @temporalio/worker',
         'expression-eval': 'commonjs expression-eval', // External for workflow bundling
+        'ts-morph': 'commonjs ts-morph', // TypeScript AST manipulation (server-only)
       });
       
       // Ignore worker files during bundling

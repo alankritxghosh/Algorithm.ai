@@ -13,7 +13,7 @@ export type InterviewState =
 
 /**
  * Build State Machine
- * PENDING -> BUILDING -> GENERATING_CODE -> CREATING_WORKFLOW -> DEPLOYING -> STRESS_TESTING -> COMPLETED | FAILED
+ * PENDING -> BUILDING -> GENERATING_CODE -> CREATING_WORKFLOW -> DEPLOYING -> STRESS_TESTING -> COMPLETED | FAILED | CANCELLED
  */
 export type BuildState =
   | "PENDING"
@@ -23,7 +23,8 @@ export type BuildState =
   | "DEPLOYING"
   | "STRESS_TESTING"
   | "COMPLETED"
-  | "FAILED";
+  | "FAILED"
+  | "CANCELLED";
 
 /**
  * Agent Type - Determines the runtime interface
@@ -218,6 +219,11 @@ export interface GauntletResult {
   testCases: GauntletTestCase[];
   attempts: number;
   finalCode?: string;
+  failReasons?: Array<{
+    testId: string;
+    testName: string;
+    error?: string;
+  }>;
 }
 
 // ============================================================================

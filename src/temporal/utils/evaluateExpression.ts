@@ -106,7 +106,8 @@ export function evaluateExpression(
     const ast = expressionEval.parse(trimmed);
     
     // Evaluate the AST with the context
-    const result = expressionEval.evaluate(ast, safeContext);
+    // expression-eval exports 'eval' not 'evaluate'
+    const result = (expressionEval as any).eval(ast, safeContext);
     
     return result;
   } catch (parseError) {
