@@ -405,7 +405,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<RunAgentR
       initialInput: initialInput || {},
       executionId,
       executionMode, // Include execution mode in workflow input
-      userId: auth.userId,
+      userId: auth.userId || undefined,
     };
     
     // Start the Temporal workflow
