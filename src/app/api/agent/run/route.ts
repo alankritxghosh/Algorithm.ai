@@ -387,7 +387,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<RunAgentR
       executionMode,
       executionId,
       parseResult.data.agentId || workflowDefinition.id,
-      auth.userId
+      auth.userId || undefined
     );
     
     log.info("Execution mode determined", {
