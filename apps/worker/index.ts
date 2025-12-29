@@ -13,6 +13,7 @@
 
 import { Worker, NativeConnection, bundleWorkflowCode } from "@temporalio/worker";
 import * as path from "path";
+import * as http from "http";
 import { createLogger } from "@/lib/utils/logger";
 
 const log = createLogger("temporal-worker");
@@ -129,6 +130,46 @@ async function runWorker(): Promise<void> {
 }
 
 // =============================================================================
+// HEALTH CHECK SERVER
+// =============================================================================
+
+/**
+ * Start health check HTTP server
+ * This allows Render and other platforms to verify the worker is running
+ */
+function startHealthServer(): void {
+  const PORT = process.env.WORKER_HEALTH_PORT || process.env.PORT || 3001;
+  const TASK_QUEUE = process.env.TEMPORAL_TASK_QUEUE || "algorithm-ai-workflows";
+  
+  const server = http.createServer((req, res) => {
+    if (req.url === "/health" && req.method === "GET") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(
+        JSON.stringify({
+          status: "healthy",
+          timestamp: new Date().toISOString(),
+          taskQueue: TASK_QUEUE,
+          service: "temporal-worker",
+        })
+      );
+    } else {
+      res.writeHead(404, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ error: "Not found" }));
+    }
+  });
+  
+  server.listen(PORT, () => {
+    log.info(`Worker health check server listening on port ${PORT}`);
+    log.info(`Health endpoint: http://localhost:${PORT}/health`);
+  });
+  
+  server.on("error", (error) => {
+    log.error("Health check server error", { error: error.message });
+    // Don't exit on health server error - worker can still function
+  });
+}
+
+// =============================================================================
 // GRACEFUL SHUTDOWN
 // =============================================================================
 
@@ -136,6 +177,9 @@ async function runWorker(): Promise<void> {
  * Graceful shutdown handling
  */
 async function main(): Promise<void> {
+  // Start health server first (non-blocking)
+  startHealthServer();
+  
   try {
     await runWorker();
   } catch (error) {
