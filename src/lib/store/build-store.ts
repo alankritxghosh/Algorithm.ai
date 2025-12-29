@@ -81,8 +81,21 @@ export const useBuildStore = create<BuildStore>()(
         return id;
       },
 
-      // Update build state
+      // Update build state (with validation)
       updateBuildState: (id, state) => {
+        // Validate state transition
+        const build = get().getBuild(id);
+        if (build) {
+          try {
+            const { transitionBuildState } = require("@/lib/builds/buildStates");
+            const validState = transitionBuildState(build.state, state);
+            state = validState;
+          } catch (error) {
+            console.error("Invalid state transition:", error);
+            // Still allow the transition but log the error
+          }
+        }
+
         set((storeState) => ({
           builds: storeState.builds.map((build) =>
             build.id === id

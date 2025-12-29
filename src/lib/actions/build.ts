@@ -5,6 +5,9 @@ import type { ProjectManifest, AgentNode, AgentEdge, GauntletResult } from "@/li
 import { runGauntlet } from "@/lib/agents/gauntlet";
 import { getAuthUser } from "@/lib/auth/middleware";
 import { trackUsage } from "@/lib/billing";
+import { createLogger } from "@/lib/utils/logger";
+
+const log = createLogger("build-action");
 
 /**
  * Generate agent code (server action)
@@ -109,6 +112,35 @@ IMPORTANT: Return ONLY TypeScript code. No markdown, no explanations, no code bl
     // Validate that we have actual code
     if (!code.includes("class") && !code.includes("function") && !code.includes("const")) {
       throw new Error("Generated code doesn't contain valid TypeScript");
+    }
+
+    // Validate code against contract (CRITICAL: Fail build if invalid)
+    const { validateAgentCode } = await import("@/agents/validators/validateAgentCode");
+    const validationResult = validateAgentCode(code);
+    
+    if (!validationResult.valid) {
+      const errorMessages = validationResult.errors.map(
+        (e) => `Line ${e.line}:${e.column} - ${e.message}`
+      ).join("\n");
+      
+      log.error("Generated code failed validation", {
+        errors: validationResult.errors,
+        warnings: validationResult.warnings,
+      });
+      
+      throw new Error(
+        `Generated code violates agent runtime contract:\n${errorMessages}\n\n` +
+        `Code generation failed. The agent code must:\n` +
+        `- Export a default async function with signature: (input: AgentInput, context: AgentContext) => Promise<AgentOutput>\n` +
+        `- Not use eval(), Function(), require(), or dynamic imports\n` +
+        `- Not access filesystem or process.env\n` +
+        `- Use only allowed integration SDKs`
+      );
+    }
+    
+    // Log warnings if any
+    if (validationResult.warnings.length > 0) {
+      log.warn("Code validation warnings", { warnings: validationResult.warnings });
     }
 
     return code;

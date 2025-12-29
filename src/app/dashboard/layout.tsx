@@ -25,6 +25,7 @@ import {
   Home,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { WorkerStatusBanner } from "@/components/execution/WorkerStatusBanner";
 
 export default function DashboardLayout({
   children,
@@ -272,8 +273,13 @@ export default function DashboardLayout({
       </aside>
 
       {/* Main Content */}
-      <main className="flex-1 overflow-hidden">
-        {children}
+      <main className="flex-1 overflow-hidden flex flex-col">
+        <div className="p-4 pb-0">
+          <WorkerStatusBanner />
+        </div>
+        <div className="flex-1 overflow-auto">
+          {children}
+        </div>
       </main>
     </div>
   );

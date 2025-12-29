@@ -1,0 +1,16 @@
+{
+  "name": "algorithm-ai-worker",
+  "version": "1.0.0",
+  "description": "Temporal worker service for Algorithm.ai",
+  "main": "index.ts",
+  "scripts": {
+    "start": "ts-node -P ../../tsconfig.worker.json -r tsconfig-paths/register index.ts",
+    "health": "ts-node -P ../../tsconfig.worker.json -r tsconfig-paths/register health.ts",
+    "dev": "ts-node-dev -P ../../tsconfig.worker.json -r tsconfig-paths/register --respawn index.ts"
+  },
+  "dependencies": {
+    "@temporalio/worker": "^1.11.7",
+    "@temporalio/workflow": "^1.11.7"
+  }
+}
+

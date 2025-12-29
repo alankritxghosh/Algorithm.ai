@@ -254,10 +254,12 @@ async function executeGeminiInternal(
 export async function executeIntegrationActivity(
   input: IntegrationActivityInput
 ): Promise<IntegrationActivityResult> {
-  const { step, credentials, input: stepInput, previousOutputs } = input;
+  const { step, credentials, input: stepInput, previousOutputs, executionMode } = input;
   const startTime = Date.now();
   
-  console.log(`[Activity] Executing integration step: ${step.id} (${step.name})`);
+  // Tag logs with execution mode
+  const modeTag = executionMode === "SIMULATION_NO_CREDENTIALS" ? "[SIMULATION]" : "[LIVE]";
+  console.log(`${modeTag} [Activity] Executing integration step: ${step.id} (${step.name})`);
   
   // Validate step is an integration step
   if (!isIntegrationStep(step)) {

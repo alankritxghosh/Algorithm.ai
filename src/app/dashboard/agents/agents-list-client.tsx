@@ -99,6 +99,13 @@ const stateConfig: Record<BuildState, {
     icon: <Activity className="h-3 w-3 animate-pulse" />,
     label: "Testing"
   },
+  CANCELLED: { 
+    bg: "bg-yellow-500/10", 
+    text: "text-yellow-400", 
+    border: "border-yellow-500/30",
+    icon: <XCircle className="h-3 w-3" />,
+    label: "Cancelled"
+  },
 };
 
 export function AgentsListClient() {

@@ -4,6 +4,7 @@ import { getGemini3Pro } from "@/lib/ai/gemini-client";
 import type { ProjectManifest, GauntletTestCase, GauntletResult } from "@/lib/types/agent-schema";
 import { getAuthUser } from "@/lib/auth/middleware";
 import { trackUsage } from "@/lib/billing";
+import { getTestCasesForManifest } from "@/gauntlet/testCases";
 
 const MAX_CORRECTION_ATTEMPTS = 2;
 
@@ -22,7 +23,12 @@ export async function runGauntlet(
   const userId = auth.userId;
 
   try {
-    const testCases = await generateTestCases(manifest, userId);
+    // Use adversarial test cases instead of lenient generation
+    const adversarialTestCases = getTestCasesForManifest(manifest);
+    const generatedTestCases = await generateTestCases(manifest, userId);
+    
+    // Combine adversarial and generated test cases
+    const testCases = [...adversarialTestCases, ...generatedTestCases];
     let currentCode = agentCode;
     let attempts = 0;
     
@@ -36,21 +42,21 @@ export async function runGauntlet(
       attempts++;
       const results = await executeTests(currentCode, testCases, manifest);
       
-      // MVP Mode: Pass if at least 2/3 tests pass (more lenient)
+      // STRICT MODE: All tests must pass, especially adversarial ones
       const passedCount = results.filter((tc) => tc.passed).length;
-      const passThreshold = Math.ceil(results.length * 0.5); // 50% pass rate for MVP
+      const adversarialCount = adversarialTestCases.length;
+      const adversarialPassed = results
+        .slice(0, adversarialCount)
+        .filter((tc) => tc.passed).length;
       
-      if (passedCount >= passThreshold) {
-        // Mark all as passed for MVP (we're being lenient)
-        const lenientResults = results.map(tc => ({
-          ...tc,
-          passed: true,
-          error: tc.passed ? undefined : `(MVP: accepted with warning) ${tc.error}`,
-        }));
-        
+      // All adversarial tests must pass
+      if (adversarialPassed < adversarialCount) {
+        // Continue to correction attempts
+      } else if (passedCount === results.length) {
+        // All tests passed
         return {
           passed: true,
-          testCases: lenientResults,
+          testCases: results,
           attempts,
           finalCode: currentCode,
         };
@@ -72,29 +78,31 @@ export async function runGauntlet(
       }
     }
     
-    // MVP Fallback: Even if tests "fail", pass if structure is valid
-    const finalCheck = performBasicStructuralCheck(currentCode);
-    if (finalCheck.valid) {
-      console.log("Gauntlet: MVP fallback - passing due to valid structure");
-      return {
-        passed: true,
-        testCases: (await generateTestCases(manifest, userId)).map(tc => ({
-          ...tc,
-          passed: true,
-          error: undefined,
-        })),
-        attempts,
-        finalCode: currentCode,
-      };
-    }
-    
-    // Only fail if code is truly broken
+    // STRICT MODE: No lenient fallbacks
+    // If we get here, tests failed after all correction attempts
     const finalResults = await executeTests(currentCode, testCases, manifest);
+    
+    // Store fail reasons for analysis
+    const failReasons = finalResults
+      .filter((tc) => !tc.passed)
+      .map((tc) => ({
+        testId: tc.id,
+        testName: tc.name,
+        error: tc.error,
+      }));
+    
+    console.error("Gauntlet: Agent failed tests", {
+      passed: finalResults.filter((tc) => tc.passed).length,
+      failed: finalResults.filter((tc) => !tc.passed).length,
+      failReasons,
+    });
+    
     return {
-      passed: true, // MVP: Always pass to allow deployment, log warnings
-      testCases: finalResults.map(tc => ({ ...tc, passed: true })),
+      passed: false, // STRICT: Fail if tests don't pass
+      testCases: finalResults,
       attempts,
       finalCode: currentCode,
+      failReasons, // Store for analysis
     };
   } catch (error) {
     console.error("Gauntlet error:", error);
